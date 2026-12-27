@@ -73,11 +73,13 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
       const gl=canvas.getContext('webgl'),p=gl.getParameter(gl.CURRENT_PROGRAM),out=[];
       for(let i=0;i<6;i++){
         await new Promise(requestAnimationFrame);
-        out.push(['eye','forward'].map(k=>Array.from(gl.getUniform(p,gl.getUniformLocation(p,k)))));
+        out.push(['eye','forward','scale'].map(k=>Array.from(gl.getUniform(p,gl.getUniformLocation(p,k)))));
       }
       return out;
     })()`);
     assert.ok(eyes.every(r=>String(r[0])===String(eyes[0][0])));
+    assert.ok(eyes.every(r=>String(r[2])===String(eyes[0][2])&&Math.abs(r[2][1]-1.55)<1e-5));
+    if(place==='hall')assert.ok(eyes[0][0][0]>34&&eyes[0][0][2]<-57);
     assert.notDeepEqual(eyes[0][1],eyes.at(-1)[1]);
     await ev("$('camera').click()");
     assert.equal(await ev('view'),'chase');
@@ -99,6 +101,16 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
     assert.ok(mode==='acro'?Math.abs(bank-.75)<.001:bank<.7);
   }
   console.log('PASS Chrome: airborne ACRO holds bank, ANGLE levels, reset retains mode');
+  await ev(`$('start').click();Object.assign(sim,{battery:9,ground:false,y:.13,vy:-5,speed:9})`);
+  await wait(300);
+  assert.ok(await ev("sim.crashed&&!sim.finished&&running&&sim.bank!==0&&$('battery').textContent==='9'"));
+  for(let i=0;i<100&&await ev('running');i++)await wait(100);
+  assert.ok(await ev("sim.finished&&!running&&!$('overlay').hidden"));
+  await ev("$('start').click()");
+  await wait(200);
+  assert.ok(await ev("!sim.crashed&&$('battery').textContent==='100'"));
+  await ev("$('reset').click()");
+  console.log('PASS Chrome: crash animation, battery HUD and restart');
   assert.equal(frames.size,3);
   console.log('PASS Chrome: three distinct WebGL scenes and aircraft selections');
   await ev('document.getElementById("start").click()');assert.equal(await ev('document.getElementById("overlay").hidden'),true);

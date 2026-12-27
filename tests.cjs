@@ -18,7 +18,7 @@ console.log('PASS: input, inversion, dead zone, missing axes, takeoff, turn, fin
 for(const model in g.models){
  const a=g.initial('hall',model);
  for(let i=0;i<240;i++)g.step(a,{throttle:1,pitch:.4},1/60);
- assert.ok(!a.crashed&&!a.ground&&a.y>1,model);
+ assert.ok(!a.crashed&&!a.ground&&a.y>g.clearance(model),model);
  const power=a.throttle;
  g.step(a,{},.01);
  assert.ok(a.throttle<power&&a.throttle>.8);
@@ -27,7 +27,7 @@ const slow=Object.assign(g.initial(),{ground:false,speed:3,y:9});
 g.step(slow,{},.05);
 assert.ok(slow.stall&&slow.vy<0);
 for(const vy of [-1,-4]){
- const a=Object.assign(g.initial(),{ground:false,speed:10,y:.91,vy});
+ const a=Object.assign(g.initial(),{ground:false,speed:10,y:g.clearance("breeze")+.01,vy});
  g.step(a,{},.03);
  assert.equal(a.crashed,vy===-4);
  assert.equal(a.ground,vy===-1);
@@ -71,3 +71,29 @@ for(const [stick,angle] of [['roll','bank'],['pitch','pitch']]){
  assert.ok(Math.abs(ac[angle])<.01);
 }
 console.log('PASS: ANGLE targets and recovery, ACRO neutral and full rolls/loops');
+
+const sizes=['moth','breeze','dart'];
+assert.deepEqual(sizes.map(k=>Math.round(g.scale(k)*2*g.models[k].half*100)),[40,80,120]);
+const speeds=sizes.map(k=>{
+ const a=g.initial('field',k);
+ fly(a,{throttle:1},120);return a.speed;
+});
+assert.ok(speeds[0]<speeds[1]&&speeds[1]<speeds[2]);
+const full=g.initial(),idle=g.initial(),low=g.initial();
+low.battery=10;
+for(const a of [full,idle,low])fly(a,{throttle:a===idle?0:1},180);
+assert.ok(full.battery<idle.battery&&low.speed<full.speed);
+low.battery=.001;fly(low,{throttle:1},60);
+assert.equal(low.battery,0);assert.equal(low.throttle,0);
+const fall=Object.assign(g.initial('hall'),{ground:false,y:8,z:58.9,speed:12});
+g.step(fall,{},.03);
+assert.ok(fall.crashed&&!fall.finished);
+let bounce=false,slide=false;
+for(let i=0;i<360&&!fall.finished;i++){
+ g.step(fall,{throttle:1},1/60);
+ if(fall.vy>0)bounce=true;
+ if(fall.y===g.clearance(fall.model)&&fall.speed>0)slide=true;
+}
+assert.ok(bounce&&slide&&fall.finished&&fall.bank!==0&&fall.z<58.9);
+assert.equal(g.initial().battery,100);
+console.log('PASS: span, power, battery drain, depletion, rebound, slide and stop');

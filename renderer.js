@@ -73,7 +73,7 @@ function createScene(canvas){
  const white=0xfff9df,ink=0x203447;
  // Ground decoration is painted in submission order on the same plane.
  const markings=gl.createBuffer();
- let decals=[],markCount;
+ let decals=[],markCount,observerStart,observerEnd;
  function mark(x,z,w,d,color){
   const solids=data;
   data=decals;rect(x,0,z,w,d,color);data=solids;
@@ -89,6 +89,18 @@ function createScene(canvas){
    }
   }
   if(hall){
+   observerStart=data.length/6;
+   // Spectator stands just behind the LOS eye in the corner.
+   const x=35.8,z=-58.8;
+   for(const side of [-1,1]){
+    box(x+side*.12,0,z,.16,.82,.21,ink);
+    box(x+side*.26,.88,z,.14,.52,.19,0xe45b37);
+   }
+   box(x,.76,z,.43,.72,.29,0xff7742);
+   box(x,1.48,z,.3,.32,.28,0xf1be90);
+   box(x,1.76,z,.34,.1,.42,ink);
+   box(x,1.02,z+.22,.4,.21,.14,ink);
+   observerEnd=data.length/6;
    rect(0,24,0,76,122,0xaec5cd);
    for(let z=-60;z<60;z+=4)mark(0,z,76,2,0xeab77d);
    for(const a of [-1,1]){
@@ -161,13 +173,13 @@ function createScene(canvas){
  function plane(s,axes){
   const dart=s.model==='dart',moth=s.model==='moth';
   const paint=dart?0xff5135:moth?0x24d4bc:0xffae19;
-  const span=dart?1.95:moth?2.45:2.75;
-  transform=(x,y,z)=>[s.x+x*axes.right[0]+z*axes.forward[0]-.21*s.y,0,s.z+x*axes.right[2]+z*axes.forward[2]];
+  const span=RCGame.models[s.model].half,k=RCGame.scale(s.model);
+  transform=(x,y,z)=>[s.x+k*(x*axes.right[0]+z*axes.forward[0])-.21*s.y,0,s.z+k*(x*axes.right[2]+z*axes.forward[2])];
   rect(0,0,0,.34,3,0x303d48);
   rect(0,0,-1.38,1.8,.32,0x303d48);
   for(const a of [-1,1])face(0x303d48,1,[0,0,.7],[a*span,0,dart?-.15:.51],[a*span,0,dart?-.68:0],[0,0,-.36]);
   const shadowCount=data.length/6;
-  transform=(x,y,z)=>[s.x,s.y,s.z].map((v,i)=>v+x*axes.right[i]+y*axes.up[i]+z*axes.forward[i]);
+  transform=(x,y,z)=>[s.x,s.y,s.z].map((v,i)=>v+k*(x*axes.right[i]+y*axes.up[i]+z*axes.forward[i]));
   // Tapered hull with a raised glass canopy.
   for(const a of [-1,1]){
    face(paint,a>0?.68:.88,[a*.09,-.09,-1.7],[a*.25,-.25,1.13],[a*.25,.22,1.13],[a*.09,.11,-1.7]);
@@ -204,14 +216,14 @@ function createScene(canvas){
   }
   const axes=basis(s.heading,s.pitch,s.bank);
   let cam=fpv?axes:basis(s.heading,Math.sin(s.pitch)*.46-.18,Math.sin(s.bank)*.12);
-  const back=fpv?0:Math.min(11,7.3+Math.max(0,canvas.height/canvas.width-1)*4);
-  const eye=[s.x-back*Math.sin(s.heading),s.y+(fpv?.52:2.65-Math.sin(s.pitch)*1.55),s.z-back*Math.cos(s.heading)];
+  const back=fpv?0:Math.min(3.3,1.72+Math.max(0,canvas.height/canvas.width-1)*1.6);
+  const eye=[s.x-back*Math.sin(s.heading),s.y+(fpv?.55*RCGame.scale(s.model):.61-Math.sin(s.pitch)*.32),s.z-back*Math.cos(s.heading)];
   if(place==='hall'){
    eye[0]=RCGame.clamp(eye[0],-37,37);eye[2]=RCGame.clamp(eye[2],-60,60);eye[1]=Math.min(22.5,eye[1]);
   }
-  let zoom=1.55;
+  const zoom=1.55;
   if(view==='los'){
-   eye.splice(0,3,12,1.75,place==='hall'?-35:-65);
+   eye.splice(0,3,...(place==='hall'?[35.4,1.67,-58.35]:[12,1.75,-65]));
    const dx=s.x-eye[0],dy=s.y-eye[1],dz=s.z-eye[2];
    const yaw=Math.atan2(dx,dz),pitch=Math.atan2(dy,Math.hypot(dx,dz));
    if(tracker?.target!==s)tracker={target:s,yaw,pitch};
@@ -219,7 +231,7 @@ function createScene(canvas){
    tracker.yaw+=k*Math.atan2(Math.sin(delta),Math.cos(delta));
    tracker.pitch+=k*(pitch-tracker.pitch);
    cam=basis(tracker.yaw,tracker.pitch,0);
-   zoom=RCGame.clamp(Math.hypot(dx,dy,dz)*.115,1.55,6);
+
   }else tracker=null;
   gl.viewport(0,0,canvas.width,canvas.height);
   gl.clearColor(.44,.77,.94,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -232,7 +244,10 @@ function createScene(canvas){
   draw(markings,markCount);
   draw(craft,shadow);
   gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
-  draw(terrain,count-6,6);
+  if(place==='hall'&&view==='los'){
+   draw(terrain,observerStart-6,6);
+   draw(terrain,count-observerEnd,observerEnd);
+  }else draw(terrain,count-6,6);
   if(!fpv)draw(craft,total-shadow,shadow);
  };
 }

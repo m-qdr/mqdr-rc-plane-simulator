@@ -10,3 +10,7 @@
 .start p:not(.eyebrow){margin:8px 0 14px}
 @media(min-width:961px){.view{position:sticky;top:10px;height:calc(100vh - 125px)}}
 @media(max-width:700px){.overlay{padding:80px 12px 0}.start{padding:10px 14px}.start h2{font-size:21px;margin:3px 0}.start p:not(.eyebrow){font-size:12px;margin:5px 0}.primary{padding:8px 12px}}
+
+.charge{position:absolute;bottom:56px;right:15px;background:#172226ed;padding:6px 11px;border-radius:5px;color:white;font:13px ui-monospace,monospace;pointer-events:none}
+.charge b{color:var(--accent);font-size:17px}
+.charge b.low{color:#ff926f}
