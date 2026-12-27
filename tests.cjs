@@ -14,3 +14,28 @@ assert.ok(s.heading>heading);
 for(let i=0;i<20;i++)g.step(s,{throttle:Infinity,roll:NaN},.01);
 assert.ok(Object.values(s).filter(v=>typeof v==='number').every(Number.isFinite));
 console.log('PASS: input, inversion, dead zone, missing axes, takeoff, turn, finite state');
+
+for(const model in g.models){
+ const a=g.initial('hall',model);
+ for(let i=0;i<240;i++)g.step(a,{throttle:1,pitch:.4},1/60);
+ assert.ok(!a.crashed&&!a.ground&&a.y>1,model);
+ const power=a.throttle;
+ g.step(a,{},.01);
+ assert.ok(a.throttle<power&&a.throttle>.8);
+}
+const slow=Object.assign(g.initial(),{ground:false,speed:3,y:9});
+g.step(slow,{},.05);
+assert.ok(slow.stall&&slow.vy<0);
+for(const vy of [-1,-4]){
+ const a=Object.assign(g.initial(),{ground:false,speed:10,y:.91,vy});
+ g.step(a,{},.03);
+ assert.equal(a.crashed,vy===-4);
+ assert.equal(a.ground,vy===-1);
+}
+for(const [place,pos] of [['hall',{x:37}],['hall',{y:24,ground:false}],['city',{x:g.buildings[0].x,z:g.buildings[0].z}]]){
+ const a=Object.assign(g.initial(place),pos);
+ g.step(a,{},.02);
+ assert.ok(a.crashed);
+ assert.equal(g.step(a,{throttle:1},.05).speed,0);
+}
+console.log('PASS: all aircraft, throttle lag, stall, landing, hall and city collisions');

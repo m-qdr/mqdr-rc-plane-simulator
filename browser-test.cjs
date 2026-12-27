@@ -1,7 +1,7 @@
-const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
-const root=fs.mkdtempSync(path.join(os.tmpdir(),'rc-field-browser-'));
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
+const root=fs.mkdtempSync(path.join(__dirname,'rc-field-browser-'));
 const chrome=process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const child=spawn(chrome,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+root,'--window-size=1440,900','about:blank'],{stdio:'ignore'});
+const child=spawn(chrome,['--headless=new','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+root,'--window-size=1440,900','about:blank'],{stdio:'ignore'});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
 (async()=>{
  try{
@@ -15,6 +15,27 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   for(let i=0;i<40;i++){if(await ev('document.readyState==="complete" && !!window.RCGame'))break;await wait(100)}
   assert.equal(await ev('typeof navigator.getGamepads'),'function');
   assert.equal(await ev('isSecureContext'),true);
+  const frames=new Set();
+  for(const [place,model] of [['hall','moth'],['city','dart'],['field','breeze']]){
+    await ev(`$('place').value="${place}";$('model').value="${model}";$('place').dispatchEvent(new Event('change'))`);
+    assert.equal(await ev('sim.place+"/"+sim.model'),place+'/'+model);
+    await ev("$('start').click()");
+    await wait(350);
+    const pixels=await ev(`(()=>{
+      render(sim,false);
+      const gl=canvas.getContext('webgl'),bytes=new Uint8Array(4),samples=[];
+      for(let x=1;x<16;x++)for(let y=1;y<12;y++){
+        gl.readPixels(canvas.width*x/16,canvas.height*y/12,1,1,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
+        samples.push(bytes.join(','));
+      }
+      return [gl.getError(),new Set(samples).size,samples.join('|')];
+    })()`);
+    assert.equal(pixels[0],0);assert.ok(pixels[1]>7,place+' scene has detail');
+    frames.add(pixels[2]);
+    await ev("$('reset').click()");
+  }
+  assert.equal(frames.size,3);
+  console.log('PASS Chrome: three distinct WebGL scenes and aircraft selections');
   await ev('document.getElementById("start").click()');assert.equal(await ev('document.getElementById("overlay").hidden'),true);
   assert.equal(await ev('document.activeElement.id'),'scene');
   await ev('window.dispatchEvent(new KeyboardEvent("keydown",{code:"KeyW",bubbles:true}))');await wait(700);
