@@ -38,3 +38,13 @@ body.expanded{overflow:hidden}
 .scene-foot{background:linear-gradient(transparent,#09202cde);padding-top:25px;color:#fff;text-shadow:0 1px 4px #081522}
 .charge{font-weight:500}.charge b{font-variant-numeric:tabular-nums}
 .view:after{content:'';position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 60px #07152b16}
+
+#sticks{position:absolute;inset:auto 4% 62px;display:flex;justify-content:space-between;pointer-events:none}
+.stick{position:relative;width:clamp(92px,min(31vw,32dvh),158px);aspect-ratio:1;border-radius:50%;border:1px solid #fff9;touch-action:none;pointer-events:auto;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:linear-gradient(90deg,transparent 49.5%,#fff5 50%,transparent 51%),linear-gradient(transparent 49.5%,#fff5 50%,transparent 51%),#09203061;box-shadow:inset 0 0 16px #07172844}
+.stick i{position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-50%);width:24%;aspect-ratio:1;background:#a6ffe9;border:2px solid white;box-shadow:0 2px 9px #102034aa;border-radius:50%}
+.stick span{position:absolute;top:102%;width:100%;text-align:center;font:11px system-ui;color:white;text-shadow:0 1px 4px black}
+.stick>*{pointer-events:none}
+#sticks:not([hidden])~.screen-tools{top:80px;bottom:auto;max-width:100%}
+#sticks:not([hidden])~.charge{bottom:34px;right:50%;transform:translateX(50%);white-space:nowrap;padding:2px 7px;font-size:10px}
+#sticks:not([hidden])~.charge b{font-size:12px}
+@media(max-width:550px){#sticks:not([hidden])~.charge{top:58px;bottom:auto;right:12px;transform:none}}

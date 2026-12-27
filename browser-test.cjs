@@ -17,6 +17,33 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   assert.equal(await ev('isSecureContext'),true);
   // Isolate from any real HID device the host exposes on first activation.
   await ev("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});pollDevices();$('controller').value='';$('controller').dispatchEvent(new Event('change'))");
+  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+  await ev("$('touch-mode').click();$('start').click();canvas.scrollIntoView({block:'start'})");
+  await wait(200);
+  const points=await ev(`[...document.querySelectorAll('.stick')].map((el,id)=>{
+   const r=el.getBoundingClientRect();
+   return {id:id+1,x:r.x+r.width*.7,y:r.y+r.height*.28}
+  })`);
+  const fingers=(type,touchPoints)=>cdp('Input.dispatchTouchEvent',{type,touchPoints});
+  await fingers('touchStart',points);
+  assert.ok(await ev('virtual.throttle>.7&&virtual.pitch>.4&&virtual.roll>.4&&virtual.yaw>.4&&getControls(0).pitch>0'));
+  await fingers('touchEnd',[]);
+  assert.ok(await ev('virtual.throttle>.7&&!virtual.pitch&&!virtual.roll&&!virtual.yaw'));
+  await fingers('touchStart',points);
+  await fingers('touchCancel',[]);
+  assert.ok(await ev('Object.values(virtual).every(v=>v===0)'));
+  await fingers('touchStart',points);
+  await ev("window.dispatchEvent(new Event('blur'))");
+  await fingers('touchEnd',[]);
+  assert.ok(await ev('!running&&sticks.hidden&&Object.values(virtual).every(v=>v===0)'));
+  await cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
+  await cdp('Emulation.clearDeviceMetricsOverride');
+  await cdp('Page.reload');await wait(1000);
+  assert.ok(await ev("touch.checked&&sticks.hidden&&!virtual.throttle"));
+  await ev("$('touch-mode').click();Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]})");
+  console.log('PASS Chrome: multitouch, throttle hold, cancel, blur and reload');
+  if(process.argv.includes('--touch-only'))return;
   assert.equal(await ev(`(()=>{
     const gl=document.querySelector('canvas').getContext('webgl'),upload=gl.bufferData;
     let mesh;
