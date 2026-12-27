@@ -4,6 +4,7 @@ function createScene(canvas){
  const gl=canvas.getContext('webgl',{antialias:true,alpha:false});
  if(!gl)throw Error('WebGL недоступен');
  const program=gl.createProgram();
+ const normals=!!gl.getExtension('OES_standard_derivatives');
  function shader(type,src){
   const sh=gl.createShader(type);
   gl.shaderSource(sh,src);gl.compileShader(sh);
@@ -13,21 +14,22 @@ function createScene(canvas){
  shader(gl.VERTEX_SHADER,`
  attribute vec3 pos,color;
  uniform vec3 eye,right,up,forward;
- uniform vec2 scale;
+ uniform vec2 scale,offset;
  varying highp vec3 tint,ray;
  void main(){
-   vec3 v=pos-eye;ray=v;
+   vec3 v=pos-eye+vec3(offset.x,0.,offset.y);ray=v;
    float z=dot(v,forward);
    gl_Position=vec4(vec2(dot(v,right),dot(v,up))*scale,1.00002*z-.16,z);
    tint=color;
    if(length(pos.xz)>2000. && pos.y!=0.)tint=vec3(-1.,v.y/length(v),0.);
  }`);
  shader(gl.FRAGMENT_SHADER,`
+ ${normals?'#extension GL_OES_standard_derivatives : enable\n#define HAS_NORMALS':''}
  precision highp float;
  varying highp vec3 tint,ray;
- uniform sampler2D grain;
+ uniform sampler2D grain,occlusion;
  uniform vec3 eye;
- uniform float layer,indoor,detail;
+ uniform float layer,indoor,detail,castEnabled,opacity;
  vec3 skyColor(vec3 v){
    float sun=max(0.,dot(v,normalize(vec3(.42,.24,1.))));
    vec3 base=mix(vec3(1.,.83,.63),vec3(.18,.56,.85),smoothstep(-.04,.36,v.y));
@@ -64,6 +66,10 @@ function createScene(canvas){
      c*=.94+.22*(a.r-.5)+.28*(grit-.5)+.12*(a.b-.5);
      c+=vec3(.15,.115,.08)*pow(max(0.,dot(normalize(ray),normalize(vec3(.42,-.22,1.)))),18.);
    }
+   if(indoor<.5&&castEnabled>.5){
+     float occlusionValue=texture2D(occlusion,p/640.+.5).a;
+     c*=mix(vec3(1.),vec3(.47,.57,.71),occlusionValue);
+   }
    return c;
  }
  void main(){
@@ -76,7 +82,23 @@ function createScene(canvas){
    vec3 c=tint;
    vec3 p=eye+ray;
    if(layer==1.&&detail>0.)c=surface(c,p.xz,dist);
-   if(layer==2.){gl_FragColor=vec4(c,1.);return;}
+   if(layer==2.){gl_FragColor=vec4(c,opacity);return;}
+   #ifdef HAS_NORMALS
+   if(layer==3.||layer==0.){
+     vec3 normal=normalize(cross(dFdx(ray),dFdy(ray)));
+     if(dot(normal,v)>0.)normal=-normal;
+     vec3 key=normalize(vec3(.42,.84,1.));
+     float facing=max(dot(normal,key),0.);
+     vec3 bounce=mix(vec3(.71,.78,.9),vec3(1.03,1.,.94),normal.y*.5+.5);
+     if(layer==3.){
+       float gloss=pow(max(0.,dot(reflect(v,normal),key)),23.);
+       float rim=pow(1.-clamp(dot(-v,normal),0.,1.),3.);
+       c=c*bounce*(.85+.3*facing)+vec3(1.,.88,.62)*(.3*gloss+.09*rim);
+     }else if(indoor<.5){
+       c*=bounce*(.84+.29*facing);
+     }
+   }
+   #endif
    if(layer==0.){
      float light=clamp(.56+p.y*.028,.54,1.);
      c*=mix(vec3(.75,.83,.98),vec3(1.1,1.035,.94),light);
@@ -184,21 +206,50 @@ function createScene(canvas){
    face(color,light*1.14,c,e,[x,y+h,z]);
   }
  }
- function shade(points,color){
-  if(!shadows)return;
+ // Bake projected silhouettes once per location. Mipmap filtering keeps
+ // long shadows stable when viewed at shallow angles.
+ const mask=gl.createTexture();
+ gl.uniform1i(uniform('occlusion'),1);
+ function bakeShadows(){
+  const outdoors=RCGame.trees[place];
+  const size=outdoors&&shadows?1024:1;
+  const sheet=document.createElement('canvas');
+  sheet.width=sheet.height=size;
+  const g=sheet.getContext('2d');
+  g.translate(size/2,size/2);g.scale(size/640,size/640);
+  if(outdoors&&shadows){
+   const blocks=place==='field'?RCGame.hangars:[...RCGame.buildings,...RCGame.homes];
+   for(const {x,z,h,w,d} of blocks){
+    const l=x-w/2,r=x+w/2,a=z-d/2,b=z+d/2,u=h*.5,v=h*1.17;
+    g.beginPath();g.moveTo(l,b);g.lineTo(l-u,b-v);g.lineTo(l-u,a-v);
+    g.lineTo(r-u,a-v);g.lineTo(r,a);g.lineTo(r,b);g.fill();
+   }
+   for(const tree of outdoors){
+    g.beginPath();g.lineWidth=tree.trunk*2;
+    g.moveTo(tree.x,tree.z);g.lineTo(tree.x-tree.h*.29,tree.z-tree.h*.69);g.stroke();
+    for(const {x,y,z,r,ry} of tree.lobes){
+     g.beginPath();g.ellipse(x-y*.5,z-y*1.17,r,Math.hypot(r,ry),-.4,0,Math.PI*2);g.fill();
+    }
+   }
+  }
+  const soft=document.createElement('canvas');
+  soft.width=soft.height=size;
+  const ctx=soft.getContext('2d');
+  ctx.filter='blur(1px)';ctx.drawImage(sheet,0,0);
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,mask);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,soft);
+  for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,axis,gl.CLAMP_TO_EDGE);
+  gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0);
+ }
+ function courtRing(z,radius,width){
   const solids=data;data=decals;
-  face(color,1,...points.map(([x,z])=>[x,0,z]));
+  const p=(i,r)=>[r*Math.sin(i*Math.PI/80),0,z+r*Math.cos(i*Math.PI/80)];
+  for(let i=0;i<160;i++)face(white,1,p(i,radius),p(i+1,radius),p(i+1,radius-width),p(i,radius-width));
   data=solids;
  }
  function tree({x,z,h,trunk,lobes,tone}){
   const palette=[0x509456,0x367e60,0x84a94d,0x4b946a,0xa5b44d];
   const n=quality==='low'?4:quality==='high'?9:6;
-  const footprint=[];
-  for(let i=0;i<10;i++){
-   const t=i*Math.PI/5;
-   footprint.push([x-h*.25+h*.36*Math.cos(t),z-h*.22+h*.32*Math.sin(t)]);
-  }
-  shade(footprint,place==='city'?0x547569:0x547d48);
   box(x,0,z,trunk*1.8,h*.62,trunk*1.8,0x83533d);
   for(const [i,c] of lobes.entries()){
    if(i&&quality!=='low'){
@@ -212,7 +263,6 @@ function createScene(canvas){
   const a=x-w/2,b=x+w/2,l=z-d/2,r=z+d/2,top=h+rise;
   const plaster=hangar?0xe1dfc9:[0xf4cc92,0xe9ebdb,0xe59672][h%3];
   const roof=hangar?0x3d6271:[0x35536a,0xb4513c,0x78444a][h%3];
-  shade([[a,l],[a-top*.55,l-top*.4],[b-top*.55,l-top*.4],[b,l],[b,r],[a,r],[a-top*.55,r-top*.4]],0x587669);
   box(x,0,z,w,h,d,plaster);
   for(const sign of [-1,1]){
    const X=x+sign*w/2,Z=z+sign*d/2;
@@ -282,15 +332,8 @@ function createScene(canvas){
    mark(0,a*9,9,.05,0xb5462c);
    mark(0,a*3,9,.05,0xb5462c);
   }
-  if(shadows)for(let i=-10;i<=10;i+=4){
-   // Broad shafts of daylight on the timber outside the painted key.
-   shade([[-7.9,i-1.5],[-5,i-.65],[-5,i+2.2],[-7.9,i+1.35]],0xf7d49a);
-  }
   mark(0,0,14,.06,white);
-  for(let i=0;i<160;i++){
-   const t=i*Math.PI/80;
-   mark(1.65*Math.cos(t),1.65*Math.sin(t),.068,.068,white);
-  }
+  courtRing(0,1.65,.065);
  }
  function world(){
   const hall=place==='hall'||place==='small',city=place==='city';
@@ -348,12 +391,9 @@ function createScene(canvas){
    for(const a of [-1,1]){
     mark(0,a*51,28,.26,white);
     mark(a*14,0,.26,102,white);
-    for(let i=0;i<96;i++){
-     const angle=i*Math.PI/48;
-     mark(5*Math.cos(angle),a*39+5*Math.sin(angle),.39,.39,white);
-    }
+    courtRing(a*39,5,.26);
    }
-   for(let i=0;i<80;i++)mark(8*Math.cos(i*.07854),8*Math.sin(i*.07854),.7,.7,white);
+   courtRing(0,8,.32);
    return;
   }
   // Staggered ridges with irregular snow lines and sunlit rock faces.
@@ -375,7 +415,6 @@ function createScene(canvas){
    road();
    for(const b of RCGame.buildings){
     const {x,z,w,d,h}=b;
-    shade([[x-w/2,z-d/2],[x-w/2-h*.38,z-d/2-h*.28],[x+w/2-h*.38,z-d/2-h*.28],[x+w/2,z-d/2]],0x617976);
     box(x,0,z,w,h,d,[0x81acbf,0xe7aa82,0x849bb5,0xdce1d4][h%4]);
     box(x,h,z,w*.6,2,d*.6,ink);
     // Window strips only need the exterior faces, not solid overlapping floors.
@@ -581,7 +620,7 @@ function createScene(canvas){
   const fpv=view==='fpv';
   const detail=document.getElementById('quality').value,cast=document.getElementById('shadows').checked;
   if(place!==s.place||detail!==quality||cast!==shadows){
-   quality=detail;shadows=cast;place=s.place;world();count=upload(terrain,gl.STATIC_DRAW);
+   quality=detail;shadows=cast;place=s.place;bakeShadows();world();count=upload(terrain,gl.STATIC_DRAW);
    data=decals;markCount=upload(markings,gl.STATIC_DRAW);decals=[];
   }
   const axes=basis(s.heading,s.pitch,s.bank);
@@ -616,12 +655,28 @@ function createScene(canvas){
   const shadow=plane(s,axes),total=upload(craft,gl.DYNAMIC_DRAW);
   gl.uniform1f(uniform('indoor'),place==='small'?1:place==='hall'?2.5:0);
   gl.uniform1f(uniform('detail'),quality==='low'?0:1);
+  gl.uniform1f(uniform('castEnabled'),shadows?1:0);
   gl.uniform1f(layer,1);
   draw(terrain,6);
   gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
   draw(markings,markCount);
   gl.uniform1f(layer,2);
-  if(shadows)draw(craft,shadow);
+  if(shadows){
+   const offset=uniform('offset'),opacity=uniform('opacity');
+   const width=Math.min(.2,.003+s.y*.009);
+   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+   // A contact core with a progressively broader penumbra above the ground.
+   if(quality!=='low'){
+    gl.uniform1f(opacity,.115);
+    for(let i=0;i<8;i++){
+     gl.uniform2f(offset,width*Math.cos(i*Math.PI/4),width*Math.sin(i*Math.PI/4));
+     draw(craft,shadow);
+    }
+   }
+   gl.uniform2f(offset,0,0);
+   gl.uniform1f(opacity,Math.min(1,1.2/(1+s.y*.55)));
+   draw(craft,shadow);gl.disable(gl.BLEND);
+  }
   gl.uniform1f(layer,0);
   gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
   if((place==='hall'||place==='small')&&view==='los'){
