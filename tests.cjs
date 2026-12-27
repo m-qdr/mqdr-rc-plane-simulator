@@ -72,13 +72,13 @@ for(const [stick,angle] of [['roll','bank'],['pitch','pitch']]){
 }
 console.log('PASS: ANGLE targets and recovery, ACRO neutral and full rolls/loops');
 
-const sizes=['moth','breeze','dart'];
-assert.deepEqual(sizes.map(k=>Math.round(g.scale(k)*2*g.models[k].half*100)),[40,80,120]);
+const sizes=['moth','ruby','breeze','dart'];
+assert.deepEqual(sizes.map(k=>Math.round(g.scale(k)*2*g.models[k].half*100)),[40,48,80,120]);
 const speeds=sizes.map(k=>{
  const a=g.initial('field',k);
  fly(a,{throttle:1},120);return a.speed;
 });
-assert.ok(speeds[0]<speeds[1]&&speeds[1]<speeds[2]);
+assert.ok(speeds[0]<speeds[1]&&speeds[1]<speeds[2]&&speeds[2]<speeds[3]);
 const full=g.initial(),idle=g.initial(),low=g.initial();
 low.battery=10;
 for(const a of [full,idle,low])fly(a,{throttle:a===idle?0:1},180);

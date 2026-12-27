@@ -7,6 +7,7 @@
   const models={
     breeze:{span:.8,half:2.75,stall:6, thrust:6, agility:1},
     dart:{span:1.2,half:1.95,stall:8, thrust:9, agility:1.55},
+    ruby:{span:.48,half:2.18,stall:4.1,thrust:5.35,agility:1.28,drag:.017,climb:5.9,trim:.34},
     moth:{span:.4,half:2.45,stall:3.3, thrust:4.4, agility:.85, drag:.023, climb:5.5, trim:.45}
   };
   const scale=model=>models[model].span/(2*models[model].half);

@@ -64,7 +64,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   // Render the same engine graph at full output gain, independent of the
   // machine's speakers or system volume. Measure settled 250 ms windows.
   const pitches=[];
-  for(const model of ['moth','breeze','dart']){
+  for(const model of ['moth','ruby','breeze','dart']){
     const stats=await ev(`(async()=>{
       const rate=48000,block=rate*.65;
       const stages=[[0,0],[.16,6],[.5,14],[1,30],[1,30,'fpv'],[1,30,'los',2],[1,30,'los',85],[1,30,'los',2],[0,30],[1,30],[0,12,'chase',0,true],[0,0]];
@@ -105,7 +105,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
     assert.ok(r[8]<.001&&r[11]<.00001);
     pitches.push(pitch);
   }
-  assert.equal(new Set(pitches).size,3);
+  assert.equal(new Set(pitches).size,4);
   const knocks=await ev(`(async()=>{
     const c=new OfflineAudioContext(1,48000,48000),engine=createEngine(c,c.destination);
     const m=G.initial('field','moth');
@@ -189,6 +189,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
         sim.speed=5;
         for(let i=0;i<12;i++){
           await new Promise(requestAnimationFrame);
+          render(sim,view);
           gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,buf);
           const eye=uniform('eye'),scale=uniform('scale');
           for(const x of [-.8,-.55,.55,.8])for(const z of [-9.5,-9.25,-9,-8.75,-8.5,-8.35]){
@@ -331,12 +332,15 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   assert.match(await ev('document.getElementById("camera").textContent'),/FPV/);
   await ev('document.getElementById("reset").click()');assert.equal(await ev('document.getElementById("overlay").hidden'),false);
   await ev('window.mockPad={id:"Mock USB Joystick",index:0,axes:[.5,-.4,.2,-1]};Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>[window.mockPad]})');await wait(250);
+  assert.equal(await ev('document.getElementById("controller").value'),'');
+  await ev("$('controller').value='0';$('controller').dispatchEvent(new Event('change'))");
   assert.deepEqual(await pitchKeys(),[.4,.4]);
   await ev("$('keyboard-invert').click()");
   assert.deepEqual(await pitchKeys(),[.4,.4]);
   assert.equal(await ev('input.pitch.invert'),true);
   console.log('PASS Chrome: USB pitch independent from keyboard inversion');
   assert.equal(await ev('document.getElementById("controller").value'),'0');
+  await ev('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))');
   assert.equal(await ev('document.getElementById("power").textContent'),'100');
   await ev('document.getElementById("start").click()');await wait(200);
   await ev('window.mockPad=null');await wait(200);assert.equal(await ev('document.getElementById("overlay").hidden'),false);

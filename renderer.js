@@ -266,8 +266,8 @@ function createScene(canvas){
   return {cam,eye};
  }
  function plane(s,axes){
-  const dart=s.model==='dart',moth=s.model==='moth';
-  const paint=dart?0xff5135:moth?0x24d4bc:0xffae19;
+  const ruby=s.model==='ruby',dart=s.model==='dart',moth=s.model==='moth';
+  const paint=ruby?0xff0925:dart?0xff5135:moth?0x24d4bc:0xffae19;
   const span=RCGame.models[s.model].half,k=RCGame.scale(s.model);
   transform=(x,y,z)=>[s.x+k*(x*axes.right[0]+z*axes.forward[0])-.21*s.y,0,s.z+k*(x*axes.right[2]+z*axes.forward[2])];
   rect(0,0,0,.34,3,0x303d48);
@@ -278,13 +278,15 @@ function createScene(canvas){
   // Tapered hull with a raised glass canopy.
   for(const a of [-1,1]){
    face(paint,a>0?.68:.88,[a*.09,-.09,-1.7],[a*.25,-.25,1.13],[a*.25,.22,1.13],[a*.09,.11,-1.7]);
-   face(white,.95,[0,.15,-1.7],[a*.09,.11,-1.7],[a*.25,.22,1.13],[0,.28,1.13]);
+   face(ruby?paint:white,.95,[0,.15,-1.7],[a*.09,.11,-1.7],[a*.25,.22,1.13],[0,.28,1.13]);
    face(0x335574,.95,[0,.58,.02],[a*.22,.2,-.63],[a*.22,.2,.77]);
    face(0x78b5cb,.87,[0,.58,.02],[0,.23,-.76],[a*.22,.2,-.63]);
    const sweep=dart?.85:.19;
+   const bands=ruby?[[0,.56,paint],[.56,.61,white],[.61,.69,paint],[.69,.74,white],[.74,.9,paint],[.9,1,ink]]:
+    [[0,.66,white],[.66,.74,ink],[.74,.81,white],[.81,1,paint]];
    for(const y of moth?[0,.69]:[0]){
-    const edge=(u,k)=>[a*u*span,y+u*.16,.7-u*sweep-k*(1.06-u*.53)];
-    for(const [l,r,c] of [[0,.66,white],[.66,.74,ink],[.74,.81,white],[.81,1,paint]]){
+    const edge=(u,k)=>ruby?[a*u*span,-.09+.08*u+.14*Math.max(0,u-.9)*10,.78-.56*u*u-k*(1.35-.92*u*u)]:[a*u*span,y+u*.16,.7-u*sweep-k*(1.06-u*.53)];
+    for(const [l,r,c] of bands){
      face(c,1,edge(l,0),edge(r,0),edge(r,1),edge(l,1));
      face(c,.7,edge(l,1),edge(r,1),edge(r,1).map((v,i)=>i===1?v-.065:v),edge(l,1).map((v,i)=>i===1?v-.065:v));
     }
@@ -297,7 +299,7 @@ function createScene(canvas){
   }
   box(0,.15,-1.69,.105,.7,.06,paint);
   box(0,.54,-1.69,.11,.11,.07,ink);
-  box(0,-.21,1.1,.48,.44,.2,ink);
+  box(0,-.21,1.1,.48,.44,.2,ruby?paint:ink);
   const blade=(r,k)=>[r*Math.sin(s.spin)+k*Math.cos(s.spin),r*Math.cos(s.spin)-k*Math.sin(s.spin),1.35];
   face(ink,1,blade(-.76,-.045),blade(.76,-.045),blade(.76,.045),blade(-.76,.045));
   transform=(x,y,z)=>[x,y,z];
