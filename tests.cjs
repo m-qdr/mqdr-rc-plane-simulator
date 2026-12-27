@@ -285,3 +285,20 @@ console.log('PASS: five immutable bases, custom traits, paint and invalid settin
  }
  console.log('PASS: five takeoffs, dry bamboo, plunge pools and river contact');
 }
+{
+ const {spans,towers,wallHit}=g.valley;
+ for(const tower of towers){
+  assert.ok(wallHit(tower.x,tower.y+3,tower.z,.2));
+  assert.ok(!wallHit(tower.x,tower.y+7,tower.z,.2));
+ }
+ for(const {start:a,end:b,u,v,len,steps} of spans){
+  const at=(q,w,h)=>wallHit(a.x+q*len*u+w*v,a.y+q*(b.y-a.y)+h,a.z+q*len*v-w*u,.1);
+  const tooth=(Math.floor(steps/2)+.5)/steps;
+  assert.ok(at(.5,0,-.2)&&!at(.5,0,.7));
+  assert.ok(at(.5,-2,.5)&&at(tooth,2,1.2)&&!at(tooth,2,2));
+  assert.ok(!at(tooth-.5/steps,2,1.2));
+ }
+ const s=Object.assign(g.initial('china','moth'),{x:-16,z:-73.5,y:12.46,ground:false,speed:44,heading:-Math.PI/2});
+ g.step(s,{},.05);assert.ok(s.crashed);
+ console.log('PASS: wall spans, tower caps, parapet gaps and swept contact');
+}
