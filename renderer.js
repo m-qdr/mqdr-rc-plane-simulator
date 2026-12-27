@@ -27,7 +27,7 @@ function createScene(canvas){
  ${normals?'#extension GL_OES_standard_derivatives : enable\n#define HAS_NORMALS':''}
  precision highp float;
  varying highp vec3 tint,ray;
- uniform sampler2D grain,occlusion;
+ uniform sampler2D grain,occlusion,materials;
  uniform vec3 eye;
  uniform float weather,ticks,drift,jade;
  uniform float layer,indoor,detail,castEnabled,opacity;
@@ -94,6 +94,58 @@ function createScene(canvas){
      float grit=texture2D(grain,p*1.3).b;
      c*=.94+.22*(a.r-.5)+.28*(grit-.5)+.12*(a.b-.5);
      c+=vec3(.15,.115,.08)*pow(max(0.,dot(normalize(ray),normalize(vec3(.42,-.22,1.)))),18.);
+   }
+   if(detail>1.5){
+     float nearFade=1.-smoothstep(12.,55.,dist);
+     float extra=step(2.5,detail);
+
+     if(indoor>2.){
+       vec2 cell=floor(p/6.);
+       float slab=texture2D(grain,(mod(cell,256.)+.5)/256.).b;
+       float pores=texture2D(materials,p/7.).g;
+       vec2 q=p/6.;
+       float joint=1.-smoothstep(.001,.006,min(abs(fract(q.x+.5)-.5),abs(fract(q.y+.5)-.5)));
+       c*=.94+.1*slab+nearFade*(.34*(pores-.5)-.13*joint);
+       float pane=abs(fract((p.y+p.x*.43)*.3)-.5);
+       float mullion=1.-smoothstep(.005,.041,pane);
+       c*=1.-mullion*.19*smoothstep(-12.,18.,p.x);
+       float strip=1.-smoothstep(.01,.125,abs(fract((p.x-p.y*.05)/16.)-.5));
+       c+=vec3(.14,.165,.18)*strip*(.55+extra*.45)*smoothstep(1.,9.,dist);
+     }else if(indoor>.5||jade>.5&&c.r>c.g*1.19&&c.b<c.g){
+       float fibres=texture2D(materials,p*vec2(.18,.49)).b;
+       vec2 board=p*vec2(.39,4.);
+       board.x+=floor(board.y)*.319;
+       float wax=texture2D(grain,(floor(board)+.5)/256.).g;
+       c*=1.+nearFade*(.42*(fibres-.5)+.2*(wax-.5));
+       if(indoor>.5){
+        float pane=abs(fract((p.y+.39*p.x)*.25)-.5);
+        float glow=1.-smoothstep(.22,.34,pane);
+        float frame=1.-smoothstep(.008,.028,pane);
+        c*=.89+.12*glow-.12*frame;
+        c+=vec3(.13,.16,.18)*glow*smoothstep(2.,12.,dist);
+        c*=.78+.22*smoothstep(0.,1.65,min(8.-abs(p.x),14.-abs(p.y)));
+       }
+     }else if(c.g>c.b*1.16&&c.g>c.r*.89){
+       float blade=texture2D(materials,p*.32).r;
+       float tuft=texture2D(materials,p*.134).r;
+       float meadow=texture2D(grain,p*.032).r;
+       float cut=.5+.5*sin((p.x+p.y*.28)*1.37);
+       c*=vec3(.79,.91,.87)*(.91+.14*cut+.19*(meadow-.5));
+       c+=vec3(.28,.21,.045)*smoothstep(.53,.76,meadow);
+       c*=1.+nearFade*(.84*(blade-.5)+(.32+.27*extra)*(tuft-.5));
+     }else{
+       float aggregate=texture2D(materials,p/8.).g;
+       float wear=texture2D(grain,p*vec2(.25,.032)).r;
+       float track=abs(abs(p.x)-2.1);
+       float lanes=(1.-smoothstep(.17,.62,track))*(1.-smoothstep(7.,8.,abs(p.x)));
+       if(c.r<.43&&c.g<.49){
+        c*=.93+(.43+.24*extra)*(aggregate-.5)*nearFade+.24*(wear-.5)-.19*lanes;
+        float wet=weather==2.?.22:.035;
+        c+=vec3(.68,.82,.98)*wet*smoothstep(.28,.75,wear);
+       }else{
+        c*=1.-nearFade*(.28*max(0.,.47-aggregate)+.11*smoothstep(.62,.85,wear));
+       }
+     }
    }
    if(indoor<.5&&castEnabled>.5){
      float occlusionValue=texture2D(occlusion,p/640.+.5).a;
@@ -214,6 +266,81 @@ function createScene(canvas){
  const uniform=k=>gl.getUniformLocation(program,k);
  const xyz=(k,v)=>gl.uniform3fv(uniform(k),v);
  // Packed seamless cloud, grain and grit fields. Mipmaps filter distant detail.
+ // Four seamless maps share one mip chain. Stroke masks are generated
+ // once, only when a detailed preset is requested. No external assets.
+ let atlas;
+ function buildMaterials(){
+  if(atlas)return;
+  const size=512,rgba=new Uint8Array(size*size*4);
+  let seed=1937;
+  const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const tile=document.createElement('canvas');tile.width=tile.height=size;
+  const g=tile.getContext('2d',{willReadFrequently:true});
+  function reset(){g.fillStyle='#808080';g.fillRect(0,0,size,size)}
+  function channel(k){
+   const pixels=g.getImageData(0,0,size,size).data;
+   for(let i=0;i<pixels.length;i+=4)rgba[i+k]=pixels[i];
+   reset();
+  }
+  function stroke(points,width,tone){
+   g.lineWidth=width;g.strokeStyle='rgb('+tone+',0,0)';
+   g.beginPath();
+   for(const dx of [-size,0,size])for(const dy of [-size,0,size]){
+    const [x,y]=points[0];g.moveTo(x+dx,y+dy);
+    for(let j=1;j<points.length;j++)g.lineTo(points[j][0]+dx,points[j][1]+dy);
+   }
+   g.stroke();
+  }
+  reset();
+  // Fan-shaped grass clumps with sunlit tips.
+  for(let j=0;j<2200;j++){
+   const x=rnd()*size,y=rnd()*size,lean=8*rnd()-4;
+   for(let i=-2;i<=2;i++){
+    const h=4+rnd()*12;
+    stroke([[x,y],[x+i*1.8,y-h*.6],[x+lean+i*3,y-h]],.9+rnd(),Math.round(35+rnd()*197));
+   }
+  }
+  channel(0);
+  // Fractured aggregate: forked seams plus scattered chips.
+  for(let j=0;j<19;j++){
+   let x=rnd()*size,y=rnd()*size,a=rnd()*6;
+   for(let i=0;i<22;i++){
+    a+=rnd()*1.9-.95;
+    const u=x+Math.cos(a)*9,v=y+Math.sin(a)*9;
+    stroke([[x,y],[u,v]],1.25,44);
+    if(rnd()<.26)stroke([[u,v],[u+Math.sin(a)*18,v-Math.cos(a)*18]],.72,78);
+    x=u;y=v;
+   }
+  }
+  for(let i=0;i<24000;i++){
+   g.fillStyle=rnd()>.55?'#bbb':'#555';g.fillRect(rnd()*size,rnd()*size,1+rnd(),1.3);
+  }
+  channel(1);
+  // Wood fibres bend around knots. Wrap both axes through periodic distance.
+  const knots=Array.from({length:9},()=>[rnd()*size,rnd()*size]);
+  const wrap=d=>d-size*Math.round(d/size);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+   let w=y+2.4*Math.sin(x*Math.PI/128+y*Math.PI/256),grain=0;
+   for(const [u,v] of knots){
+    const dx=wrap(x-u),dy=wrap(y-v);
+    if(Math.abs(dx)>90||Math.abs(dy)>42)continue;
+    const r=dx*dx/760+dy*dy/98;
+    w+=dy*1.8*Math.exp(-r*.65);grain-=85*Math.exp(-r*8);
+   }
+   const k=4*(y*size+x);
+   rgba[k+2]=Math.max(0,128+grain+32*Math.sin(w*Math.PI/4)+17*Math.sin(w*Math.PI/1.6)+31*(rnd()-.5));
+   // Staggered ceramic courses with bevelled edges and rounded flutes.
+   const row=y>>5,t=(x+row*16)%32,b=y%32;
+   rgba[k+3]=Math.max(0,132+37*Math.cos(t*.19635)-75*(b<3)-42*(t<2)+34*(b>28)+18*(rnd()-.5));
+  }
+  atlas=gl.createTexture();gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,atlas);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,size,size,0,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  const ext=gl.getExtension('EXT_texture_filter_anisotropic');
+  if(ext)gl.texParameterf(gl.TEXTURE_2D,ext.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(4,gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  gl.uniform1i(uniform('materials'),2);gl.activeTexture(gl.TEXTURE0);
+ }
  function buildNoise(){
   let seed=821;
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -976,7 +1103,9 @@ function createScene(canvas){
   const fpv=view==='fpv';
   const detail=document.getElementById('quality').value,cast=document.getElementById('shadows').checked;
   if(place!==s.place||detail!==quality||cast!==shadows){
-   quality=detail;shadows=cast;place=s.place;bakeShadows();world();count=upload(terrain,gl.STATIC_DRAW);
+   quality=detail;
+   if(quality==='high'||quality==='ultra')buildMaterials();
+   shadows=cast;place=s.place;bakeShadows();world();count=upload(terrain,gl.STATIC_DRAW);
    data=decals;markCount=upload(markings,gl.STATIC_DRAW);decals=[];
   }
   const axes=basis(s.heading,s.pitch,s.bank);
