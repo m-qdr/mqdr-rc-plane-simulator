@@ -72,6 +72,10 @@ body.expanded{overflow:hidden}
 
 #version{display:inline-block;margin:0;padding:3px 8px;min-height:26px;font:600 12px ui-monospace,monospace;color:var(--accent);border:1px solid #d9f47766;border-radius:8px;background:#d9f47710}
 #version:hover{background:#d9f47727}
+#github-link{display:inline-block;color:var(--accent);text-decoration:none;padding:3px 4px;white-space:nowrap}
+#github-link:hover{text-decoration:underline}
+#github-link:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+#flight-start[hidden],#battery-end[hidden]{display:none}
 #releases{width:min(570px,94vw);max-height:88dvh;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);overflow:hidden}
 #releases[open]{display:flex;flex-direction:column}
 #releases::backdrop{background:#071115ce}

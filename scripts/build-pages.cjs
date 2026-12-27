@@ -20,6 +20,7 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 for (const match of html.matchAll(/\b(?:src|href)\s*=\s*["']([^"']+)["']/gi)) {
   const url = match[1];
   if (/^(?:#|data:)/i.test(url)) continue;
+  if (match[0].startsWith('href=') && url === 'https://github.com/m-qdr/mqdr-rc-plane-simulator') continue;
   assert.ok(files.includes(url), 'Unexpected or non-relative runtime asset: ' + url);
 }
 fs.mkdirSync(out, { recursive: false });

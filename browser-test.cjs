@@ -77,6 +77,25 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
    }
    assert.deepEqual(errors,[]);return;
   }
+  if(process.argv.includes('--battery-reset-only')){
+   assert.equal(await ev("$('github-link').href"),'https://github.com/m-qdr/mqdr-rc-plane-simulator');
+   assert.ok(await ev("$('github-link').target==='_blank'&&$('github-link').rel.includes('noopener')&&!$('battery-end').checkVisibility()"));
+   await ev("$('quality').value='low';$('quality').dispatchEvent(new Event('change'));$('start').click();Object.assign(sim,{battery:10,speed:0,ground:true})");
+   await wait(300);assert.ok(await ev("running&&$('battery-end').hidden"),'charged stationary plane can fly');
+   await ev("Object.assign(sim,{battery:0,speed:0,y:15,ground:false,vy:0})");
+   await wait(300);assert.ok(await ev("running&&$('battery-end').hidden"),'empty battery in air can glide');
+   await ev("Object.assign(sim,{battery:0,speed:3,y:G.clearance(sim.model),ground:true,vy:0})");
+   await wait(200);assert.ok(await ev("running&&$('battery-end').hidden"),'coasting continues');
+   await ev("sim.speed=0");
+   for(let i=0;i<30&&await ev('running');i++)await wait(100);
+   assert.ok(await ev("!running&&!$('overlay').hidden&&!$('battery-end').hidden&&$('flight-start').hidden&&$('battery-reset').checkVisibility()&&$('battery').textContent==='0'"));
+   await cdp('Emulation.setDeviceMetricsOverride',{width:360,height:620,deviceScaleFactor:1,mobile:true});
+   assert.ok(await ev("document.documentElement.scrollWidth<=360&&$('battery-reset').checkVisibility()"),'mobile layout');
+   await clickUI('#battery-reset');await wait(200);
+   assert.ok(await ev("!running&&sim.battery===100&&sim.speed===0&&$('battery-end').hidden&&!$('flight-start').hidden&&$('start').textContent==='Начать полёт'"));
+   await clickUI('#start');await wait(200);assert.ok(await ev('running&&sim.battery>0'));
+   assert.deepEqual(errors,[]);console.log('PASS: battery glide, coast, stopped overlay, mobile reset, new flight and GitHub link');return;
+  }
   if(process.argv.includes('--releases-only')){
    const versions=fs.readFileSync(path.join(__dirname,'CHANGELOG.md'),'utf8').split(/\r?\n/).filter(v=>v.startsWith('## ')).map(v=>v.slice(3));
    const tap=async(code,key,vk)=>{

@@ -200,8 +200,9 @@ $('use-keys').onclick=()=>{
 window.addEventListener('gamepadconnected',pollDevices);window.addEventListener('gamepaddisconnected',pollDevices);
 const effects=createEffects($('volume'),$('mute'),$('level'),preferences,save);
 for(const id of ['volume','mute'])$(id).addEventListener('pointerup',()=>{if(running)requestAnimationFrame(()=>canvas.focus({preventScroll:true}))});
-function pause(msg='Пауза'){running=false;clearSticks();effects.setActive(false);$('overlay').hidden=false;$('start').textContent=sim.finished?'Начать заново':'Продолжить';$('game-state').textContent=msg;$('pause').textContent='▶';key.clear()}
-function play(){if(sim.finished)reset();running=true;clearSticks();effects.setActive(true);last=0;$('overlay').hidden=true;$('pause').textContent='Ⅱ';$('game-state').textContent='В полёте';canvas.focus({preventScroll:true})}
+function batteryStopped(){return sim.battery<=0&&sim.speed<=0&&sim.ground&&(!sim.crashed||sim.finished)}
+function pause(msg='Пауза'){running=false;clearSticks();effects.setActive(false);const empty=batteryStopped();$('flight-start').hidden=empty;$('battery-end').hidden=!empty;$('overlay').hidden=false;$('start').textContent=sim.finished?'Начать заново':'Продолжить';$('game-state').textContent=empty?'АКБ разряжена':msg;$('pause').textContent='▶';key.clear()}
+function play(){if(sim.finished||batteryStopped())reset();running=true;clearSticks();effects.setActive(true);last=0;$('overlay').hidden=true;$('pause').textContent='Ⅱ';$('game-state').textContent='В полёте';canvas.focus({preventScroll:true})}
 function atmosphere(){
  const outside=G.outdoors(sim.place);
  $('outside').hidden=!outside;
@@ -228,7 +229,7 @@ function updateMode(){
  if(running)canvas.focus({preventScroll:true});
 }
 $('mode').onchange=()=>{updateMode();save()};
-$('start').onclick=play;$('reset').onclick=reset;$('camera').onclick=camera;$('pause').onclick=()=>running?pause():play();
+$('start').onclick=play;$('battery-reset').onclick=reset;$('reset').onclick=reset;$('camera').onclick=camera;$('pause').onclick=()=>running?pause():play();
 window.addEventListener('keydown',e=>{if($('hangar').open||$('releases').open)return;const pitchArrow=running&&padIndex===null&&['ArrowUp','ArrowDown'].includes(e.code);
  const checkbox=e.target.type==='checkbox';
  if(/INPUT|SELECT|BUTTON|TEXTAREA/.test(e.target.tagName)&&!(pitchArrow&&(checkbox||e.target.tagName==='BUTTON')))return;
@@ -360,7 +361,7 @@ function draw(dt){
  previous=signature;
  if(running)$('game-state').textContent=sim.crashed?'Падение':!sim.battery?'АКБ разряжена':sim.ground?'На земле':sim.stall?'Малая скорость':'В полёте';
 }
-function frame(t){if(last)adaptResolution(t-last);let dt=last?Math.min(.05,(t-last)/1000):0;last=t;pollDevices();let c=getControls(dt);if(running){const falling=sim.crashed;G.step(sim,c,dt);effects.update(sim,!falling&&sim.crashed,view);if(sim.finished)pause('Полёт окончен')}monitor(c);draw(dt);requestAnimationFrame(frame)}
+function frame(t){if(last)adaptResolution(t-last);let dt=last?Math.min(.05,(t-last)/1000):0;last=t;pollDevices();let c=getControls(dt);if(running){const falling=sim.crashed;G.step(sim,c,dt);effects.update(sim,!falling&&sim.crashed,view);if(batteryStopped())pause('АКБ разряжена');else if(sim.finished)pause('Полёт окончен')}monitor(c);draw(dt);requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
 
 // Workshop drafts stay separate from the paused flight until saved.
