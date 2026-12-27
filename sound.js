@@ -1,14 +1,8 @@
 'use strict';
 // All effects are generated locally using only Web Audio.
-function createEffects(volume,mute,readout){
- const key='rcfield-sound-v1';
- let muted=false,active=false,ctx,master,engine;
- try{
-  const saved=JSON.parse(localStorage.getItem(key));
-  if(Number.isFinite(saved?.level))volume.value=saved.level;
-  muted=saved?.muted===true;
- }catch{}
-
+function createEffects(volume,mute,readout,preferences,onChange){
+ let muted=preferences.muted,active=false,ctx,master,engine;
+ volume.value=preferences.level;
  function build(){
   ctx=new AudioContext();
   master=ctx.createGain();master.gain.value=0;master.connect(ctx.destination);
@@ -37,7 +31,7 @@ function createEffects(volume,mute,readout){
  }
  function save(){
   sync();
-  try{localStorage.setItem(key,JSON.stringify({level:Number(volume.value),muted}))}catch{}
+  onChange();
  }
  mute.onclick=()=>{muted=!muted;save()};
  volume.oninput=save;
@@ -46,7 +40,7 @@ function createEffects(volume,mute,readout){
  function update(s,impact,view){
   if(ctx&&active&&!muted&&Number(volume.value))engine.update(s,impact,view,ctx.currentTime);
  }
- return {setActive(value){active=value;sync()},update,get context(){return ctx},get output(){return master},get impact(){return engine.hit},get floor(){return engine.floor}};
+ return {reset(){volume.value=volume.defaultValue;muted=false;sync()},setActive(value){active=value;sync()},update,get context(){return ctx},get output(){return master},get impact(){return engine.hit},get floor(){return engine.floor}};
 }
 
 // Relative colour, pitch and pulse shape for four fictional electric models.

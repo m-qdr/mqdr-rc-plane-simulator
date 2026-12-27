@@ -1,34 +1,64 @@
 'use strict';
 const G=RCGame,$=id=>document.getElementById(id);
 const canvas=$('scene'),key=new Set();
-let sim=G.initial($('place').value,$('model').value,$('mode').value),input=G.defaults(),padIndex=null,running=false,view="chase",keyboardThrottle=0,last=0;
-let stored;try{stored=JSON.parse(localStorage.getItem('rcfield-axes-v1'))}catch{}
-if(stored)for(const k of Object.keys(input)){let a=stored[k];if(a&&Number.isInteger(a.axis)&&a.axis>=0&&a.axis<32&&typeof a.invert==='boolean')input[k]=a}
+const settingsKey='rcfield-preferences-v1';
+const legacyKeys=['rcfield-axes-v1','rcfield-sound-v1','rcfield-keyboard-invert','rcfield-keyboard-selected'];
 const invertKeys=$('keyboard-invert');
-let keyboardSelected=false;
-try{
- invertKeys.checked=localStorage.getItem('rcfield-keyboard-invert')==='true';
- keyboardSelected=localStorage.getItem('rcfield-keyboard-selected')==='true';
-}catch{}
-function preferKeyboard(value){
- keyboardSelected=value;
- try{localStorage.setItem('rcfield-keyboard-selected',String(value))}catch{}
+const views={chase:'Chase · сзади',fpv:'FPV · из кабины',los:'LOS · с земли'};
+function unavailable(){
+ $('storage-status').textContent='Хранилище недоступно. Настройки действуют до закрытия страницы.';
+}
+function readSetting(key){
+ try{return JSON.parse(localStorage.getItem(key))}catch(err){
+  if(!(err instanceof SyntaxError))unavailable();
+  return null;
+ }
+}
+function loadSettings(){
+ let data=readSetting(settingsKey);
+ if(!data||typeof data!=='object'||Array.isArray(data)){
+  const audio=readSetting(legacyKeys[1]);
+  data={axes:readSetting(legacyKeys[0]),level:audio?.level,muted:audio?.muted,
+   invert:readSetting(legacyKeys[2])};
+  // v0.9 only recorded a keyboard flag. Never guess a joystick from false.
+ }
+ for(const id of ['place','model','mode']){
+  const select=$(id);
+  select.value=Array.from(select.options).some(o=>o.value===data[id])?data[id]:select.options[0].value;
+ }
+ const axes=G.defaults();
+ for(const name of Object.keys(axes)){
+  const a=data.axes?.[name];
+  if(Number.isInteger(a?.axis)&&a.axis>=0&&a.axis<32)axes[name].axis=a.axis;
+  if(typeof a?.invert==='boolean')axes[name].invert=a.invert;
+ }
+ invertKeys.checked=data.invert===true;
+ return {axes,view:typeof data.view==='string'&&Object.hasOwn(views,data.view)?data.view:'chase',
+  device:typeof data.device==='string'&&data.device.trim()&&data.device.length<=512?data.device:null,
+  muted:data.muted===true,level:Number.isInteger(data.level)&&data.level>=0&&data.level<=100?data.level:35};
+}
+const preferences=loadSettings();
+let sim=G.initial($('place').value,$('model').value,$('mode').value),input=preferences.axes,
+ padIndex=null,running=false,view=preferences.view,keyboardThrottle=0,last=0;
+let preferredId=preferences.device,activeId=null;
+function save(){
+ // Persist only explicit preferences. Flight state and Gamepad indices are transient.
+ const data={place:$('place').value,model:$('model').value,mode:$('mode').value,view,
+  axes:input,invert:invertKeys.checked,device:preferredId,level:Number($('volume').value),
+  muted:$('mute').getAttribute('aria-pressed')==='true'};
+ try{localStorage.setItem(settingsKey,JSON.stringify(data))}catch{unavailable()}
 }
 function refreshPitch(){
- const group=document.querySelector('[data-axis="pitch"]');
  const keyboard=padIndex===null;
- group.querySelector('select').hidden=keyboard;
- const toggle=group.querySelector('input');
- toggle.checked=keyboard?invertKeys.checked:input.pitch.invert;
- toggle.setAttribute('aria-label',keyboard?'Инверсия тангажа клавиатуры':'Инверсия тангажа USB');
- toggle.nextSibling.textContent=keyboard?' Инв. ↑/↓':' Инв. USB';
+ for(const el of document.querySelectorAll('#axes select,#axes label,#defaults,#raw-panel,#use-keys'))el.hidden=keyboard;
+ invertKeys.closest('label').hidden=!keyboard;
+ $('pitch-keys').hidden=!keyboard;
  $('pitch-keys').textContent=invertKeys.checked?'↓ нос вверх · ↑ вниз':'↑ нос вверх · ↓ вниз';
- $('use-keys').hidden=keyboard;
 }
 function changeKeyboardPitch(value){
- if(padIndex===null)preferKeyboard(true);
+ if(padIndex===null)preferredId=null;
  invertKeys.checked=value;
- try{localStorage.setItem('rcfield-keyboard-invert',String(value))}catch{}
+ save();
  const hint=document.querySelector('.start p:last-of-type');
  hint.textContent=hint.textContent.replace(/[↑↓]/,value?'↓':'↑');
  refreshPitch();
@@ -36,11 +66,11 @@ function changeKeyboardPitch(value){
 }
 invertKeys.onchange=()=>changeKeyboardPitch(invertKeys.checked);
 const names={roll:'Крен',pitch:'Тангаж',yaw:'Рыскание',throttle:'Газ'};
-function save(){try{localStorage.setItem('rcfield-axes-v1',JSON.stringify(input))}catch{}}
+
 function buildAxes(){
- $('axes').replaceChildren();for(const k of Object.keys(input)){const el=document.createElement('div');el.className='axis';el.innerHTML='<div class="axis-top"><span class="axis-name">'+names[k]+'</span><select aria-label="Ось: '+names[k]+'"></select><label><input type="checkbox" aria-label="Инверсия: '+names[k]+'"> Инв.</label></div><div class="axis-track"><i></i></div><span class="axis-text">0%</span>';el.dataset.axis=k;
+ $('axes').replaceChildren();for(const k of Object.keys(input)){const el=document.createElement('div');el.className='axis';el.innerHTML='<div class="axis-top"><span class="axis-name">'+names[k]+'</span><select aria-label="Ось: '+names[k]+'"></select><label><input type="checkbox" aria-label="Инверсия: '+names[k]+'"> Инв. USB</label></div><div class="axis-track"><i></i></div><span class="axis-text">0%</span>';el.dataset.axis=k;
  const select=el.querySelector('select');for(let i=0;i<32;i++){const opt=document.createElement('option');opt.value=i;opt.textContent='Axis '+i;select.append(opt)}select.value=input[k].axis;select.onchange=()=>{input[k].axis=Number(select.value);save()};const inv=el.querySelector('input');inv.checked=input[k].invert;inv.onchange=()=>{
-  if(k==='pitch'&&padIndex===null)return changeKeyboardPitch(inv.checked);
+  if(padIndex===null)return;
   input[k].invert=inv.checked;save();
   if(running)canvas.focus({preventScroll:true});
  };$('axes').append(el)}
@@ -48,29 +78,43 @@ function buildAxes(){
 }
 buildAxes();$('defaults').onclick=()=>{input=G.defaults();buildAxes();save()};
 function pads(){try{return Array.from(navigator.getGamepads?.()||[]).filter(Boolean)}catch{return []}}
-let deviceSignature='';
+let deviceSignature=null;
 function pollDevices(){
- const list=pads(),sig=list.map(p=>p.index+':'+p.id).join('|');if(sig===deviceSignature)return;deviceSignature=sig;
- if(padIndex!==null&&!list.some(p=>p.index===padIndex)){padIndex=null;keyboardThrottle=0;if(running)pause('Аппаратура отключилась')}
- if(!running&&!keyboardSelected&&padIndex===null&&list.length===1){padIndex=list[0].index;keyboardThrottle=0;}
- const sel=$('controller');sel.replaceChildren(new Option('Клавиатура',''));for(const p of list)sel.add(new Option(p.id||('Джойстик '+p.index),String(p.index)));sel.value=padIndex===null?'':String(padIndex);refreshPitch();
+ const list=pads(),sig=JSON.stringify(list.map(p=>[p.index,p.id]));
+ if(sig===deviceSignature)return;
+ deviceSignature=sig;
+ const matches=preferredId?list.filter(p=>p.id===preferredId):[];
+ if(padIndex!==null&&(!list.some(p=>p.index===padIndex&&p.id===activeId)||matches.length>1)){
+  padIndex=null;activeId=null;keyboardThrottle=0;
+  if(running)pause('Аппаратура отключилась или изменилась');
+ }
+ if(!running&&padIndex===null&&matches.length===1){
+  padIndex=matches[0].index;activeId=preferredId;keyboardThrottle=0;
+ }
+ const sel=$('controller');sel.replaceChildren(new Option('Клавиатура',''));
+ for(const p of list)sel.add(new Option(p.id||('Джойстик '+p.index),String(p.index)));
+ sel.value=padIndex===null?'':String(padIndex);refreshPitch();
 }
-$('controller').onchange=e=>{padIndex=e.target.value===''?null:Number(e.target.value);preferKeyboard(padIndex===null);refreshPitch();keyboardThrottle=0;if(running)pause('Устройство изменено')};
+$('controller').onchange=e=>{
+ const list=pads(),chosen=list.find(p=>String(p.index)===e.target.value);
+ padIndex=chosen?.index??null;activeId=chosen?.id??null;
+ preferredId=activeId?.trim()&&list.filter(p=>p.id===activeId).length===1?activeId:null;
+ refreshPitch();keyboardThrottle=0;if(running)pause('Устройство изменено');save();
+};
 $('use-keys').onclick=()=>{
  $('controller').value='';
  $('controller').dispatchEvent(new Event('change'));
  $('controller').focus();
 };
 window.addEventListener('gamepadconnected',pollDevices);window.addEventListener('gamepaddisconnected',pollDevices);
-const effects=createEffects($('volume'),$('mute'),$('level'));
+const effects=createEffects($('volume'),$('mute'),$('level'),preferences,save);
 for(const id of ['volume','mute'])$(id).addEventListener('pointerup',()=>{if(running)requestAnimationFrame(()=>canvas.focus({preventScroll:true}))});
 function pause(msg='Пауза'){running=false;effects.setActive(false);$('overlay').hidden=false;$('start').textContent=sim.finished?'Начать заново':'Продолжить';$('game-state').textContent=msg;$('pause').textContent='▶';key.clear()}
 function play(){if(sim.finished)reset();running=true;effects.setActive(true);last=0;$('overlay').hidden=true;$('pause').textContent='Ⅱ';$('game-state').textContent='В полёте';canvas.focus({preventScroll:true})}
 function reset(){sim=G.initial($('place').value,$('model').value,$('mode').value);keyboardThrottle=0;pause('Готов к полёту');$('start').textContent='Начать полёт'}
-const views={chase:'Chase · сзади',fpv:'FPV · из кабины',los:'LOS · с земли'};
 function camera(){
  view={chase:'fpv',fpv:'los',los:'chase'}[view];
- $('camera').textContent=views[view];
+ $('scene-camera').textContent=$('camera').textContent=views[view];save();
  if(running)canvas.focus({preventScroll:true});
 }
 function updateMode(){
@@ -82,7 +126,7 @@ function updateMode(){
  }[sim.mode];
  if(running)canvas.focus({preventScroll:true});
 }
-$('mode').onchange=updateMode;
+$('mode').onchange=()=>{updateMode();save()};
 $('start').onclick=play;$('reset').onclick=reset;$('camera').onclick=camera;$('pause').onclick=()=>running?pause():play();
 window.addEventListener('keydown',e=>{const pitchArrow=running&&padIndex===null&&['ArrowUp','ArrowDown'].includes(e.code);
  const checkbox=e.target.type==='checkbox';
@@ -91,7 +135,7 @@ window.addEventListener('keydown',e=>{const pitchArrow=running&&padIndex===null&
 window.addEventListener('keyup',e=>key.delete(e.code));window.addEventListener('blur',()=>{key.clear();if(running)pause()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)pause()});
 const pressed=k=>key.has(k)?1:0;
-function getControls(dt){const p=pads().find(i=>i.index===padIndex);
+function getControls(dt){const p=pads().find(i=>i.index===padIndex&&i.id===activeId);
  $('connection').textContent=p?'USB · '+(p.id||'Джойстик'):'Аппаратура не подключена';$('connection').classList.toggle('active',!!p);
  $('axis-info').textContent=p?'Доступно осей: '+p.axes.length+'. Двигай стиками и выбери соответствующую ось.':'Настройки осей сохраняются в браузере. Подключи джойстик для проверки.';
  if(p){if($('raw-panel').open) $('raw-axes').textContent=Array.from(p.axes,(v,i)=>'Axis '+i+': '+(Number.isFinite(v)?v.toFixed(2):'—')).join('  ·  ');return G.controls(p.axes,input)}
@@ -107,6 +151,39 @@ function monitor(c){
 let W=0,H=0,dpr=1;
 function resize(){const r=canvas.getBoundingClientRect();dpr=Math.min(2,window.devicePixelRatio||1);W=r.width;H=r.height;canvas.width=Math.max(1,Math.round(W*dpr));canvas.height=Math.max(1,Math.round(H*dpr));}
 new ResizeObserver(resize).observe(canvas);resize();
+const viewport=canvas.closest('.view'),expand=$('expand');
+const supported=()=>document.fullscreenEnabled&&viewport.requestFullscreen;
+const expanded=()=>document.fullscreenElement===viewport||viewport.classList.contains('in-page');
+function syncScreen(){
+ const on=expanded();
+ document.body.classList.toggle('expanded',on);
+ expand.textContent=on?(document.fullscreenElement===viewport?'Выйти · Esc':'Свернуть во вкладке · Esc'):supported()?'⛶ На весь экран':'Развернуть во вкладке';
+ expand.setAttribute('aria-pressed',String(on));
+ $('scene-camera').hidden=!on;
+ requestAnimationFrame(()=>{
+  previous='';resize();
+  (running?canvas:expand).focus({preventScroll:true});
+ });
+}
+async function exitScreen(){
+ if(document.fullscreenElement===viewport){
+  try{await document.exitFullscreen()}catch{syncScreen()}
+ }else{viewport.classList.remove('in-page');syncScreen()}
+}
+expand.onclick=async()=>{
+ if(expanded())return exitScreen();
+ if(supported()){
+  try{await viewport.requestFullscreen();return}catch{}
+ }
+ viewport.classList.add('in-page');syncScreen();
+};
+$('scene-camera').onclick=camera;
+document.addEventListener('fullscreenchange',syncScreen);
+window.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&expanded()&&!e.repeat)exitScreen();
+});
+if(!supported())expand.textContent='Развернуть во вкладке';
+
 let render;
 try{render=createScene(canvas)}catch(err){
  document.querySelector('.start h2').textContent='Нужен WebGL';
@@ -115,15 +192,26 @@ try{render=createScene(canvas)}catch(err){
  throw err;
 }
 function setup(){
- reset();updateMode();view='chase';$('camera').textContent=views[view];
+ reset();updateMode();$('scene-camera').textContent=$('camera').textContent=views[view];
  const title=id=>$(id).selectedOptions[0].textContent.split(' · ')[0];
 
  document.querySelector('.start h2').textContent=title('model');
  document.querySelector('.eyebrow').textContent=$('place').selectedOptions[0].textContent;
  document.querySelector('.start p:last-of-type').textContent='W — разгон, '+(invertKeys.checked?'↓':'↑')+' — поднять нос. '+(sim.place==='small'?'Зал 28 × 16 м, потолок 7 м. Выбери «Мяту» и начинай поворот сразу после взлёта.':sim.place==='hall'?'Для зала выбери «Мяту». После взлёта снизь газ и начни разворот.':'Для поворота плавно накрени самолёт.');
 }
-$('place').onchange=$('model').onchange=setup;
-setup();
+$('place').onchange=$('model').onchange=()=>{setup();save()};
+$('clear-settings').onclick=()=>{
+ pause();
+ for(const id of ['place','model','mode'])$(id).selectedIndex=0;
+ view='chase';padIndex=activeId=preferredId=null;deviceSignature=null;
+ invertKeys.checked=false;input=G.defaults();effects.reset();
+ buildAxes();pollDevices();setup();
+ try{
+  for(const key of [...legacyKeys,settingsKey])localStorage.removeItem(key);
+  $('storage-status').textContent='Настройки сброшены';
+ }catch{unavailable()}
+};
+setup();save();
 let previous='';
 function draw(dt){
  const signature=[W,H,dpr,sim.place,sim.model,sim.x,sim.y,sim.z,sim.pitch,sim.bank,sim.heading,sim.spin,view].join('/');

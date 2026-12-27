@@ -39,14 +39,14 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   }
   assert.ok(audible);
   await ev("$('mute').click()");await state('suspended');
-  assert.ok(await ev("effects.output.gain.value===0&&JSON.parse(localStorage.getItem('rcfield-sound-v1')).muted"));
+  assert.ok(await ev("effects.output.gain.value===0&&JSON.parse(localStorage.getItem('rcfield-preferences-v1')).muted"));
   await ev("$('mute').click()");await state('running');
   await ev("$('pause').click()");await state('suspended');
   await ev("$('start').click()");await state('running');
   await ev("window.dispatchEvent(new Event('blur'))");await state('suspended');
   await ev("$('start').click()");await state('running');
   await ev("$('reset').click()");await state('suspended');
-  assert.equal(await ev("JSON.parse(localStorage.getItem('rcfield-sound-v1')).level"),23);
+  assert.equal(await ev("JSON.parse(localStorage.getItem('rcfield-preferences-v1')).level"),23);
   console.log('PASS Chrome: gesture, audio signal, gain, mute, storage, pause, blur, reset');
   async function pitchKeys(){
     return ev(`['ArrowUp','ArrowDown'].map(code=>{
@@ -59,7 +59,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   assert.deepEqual(await pitchKeys(),[1,-1]);
   await ev("$('keyboard-invert').click()");
   assert.deepEqual(await pitchKeys(),[-1,1]);
-  assert.equal(await ev("localStorage.getItem('rcfield-keyboard-invert')"),'true');
+  assert.equal(await ev("String(JSON.parse(localStorage.getItem('rcfield-preferences-v1')).invert)"),'true');
   console.log('PASS Chrome: keyboard pitch mapping in both directions');
   // Render the same engine graph at full output gain, independent of the
   // machine's speakers or system volume. Measure settled 250 ms windows.
@@ -335,7 +335,10 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   assert.equal(await ev('document.getElementById("controller").value'),'');
   await ev("$('controller').value='0';$('controller').dispatchEvent(new Event('change'))");
   assert.deepEqual(await pitchKeys(),[.4,.4]);
-  await ev("$('keyboard-invert').click()");
+  await ev("document.querySelector('[data-axis=pitch] input').click()");
+  assert.deepEqual(await pitchKeys(),[-.4,-.4]);
+  assert.equal(await ev('invertKeys.checked'),true);
+  await ev("document.querySelector('[data-axis=pitch] input').click()");
   assert.deepEqual(await pitchKeys(),[.4,.4]);
   assert.equal(await ev('input.pitch.invert'),true);
   console.log('PASS Chrome: USB pitch independent from keyboard inversion');
@@ -347,7 +350,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   assert.match(await ev('document.getElementById("game-state").textContent'),/отключилась/);
   await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});await wait(200);
   assert.ok(await ev('document.documentElement.scrollWidth <= innerWidth+1'));
-  await ev("$('keyboard-invert').click();$('mute').click()");
+  await ev("$('mute').click()");
   await cdp('Page.reload');
   await wait(700);
   assert.ok(await ev("invertKeys.checked&&$('volume').value==='23'&&$('mute').getAttribute('aria-pressed')==='true'&&!effects.context"));

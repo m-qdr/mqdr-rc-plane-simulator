@@ -19,3 +19,10 @@
 .sound input{width:100%;min-width:0;accent-color:var(--accent)}
 .sound output{color:var(--accent)}
 .sound button{grid-column:2;grid-row:1/3;font-size:12px;padding:8px;margin-top:10px}
+
+[hidden]{display:none!important}
+.screen-tools{position:absolute;bottom:52px;left:14px;display:flex;gap:6px;flex-wrap:wrap;max-width:52%}
+.screen-tools button{background:#172226ee;font-size:12px;padding:8px 10px}
+body.expanded{overflow:hidden}
+.view:fullscreen,.view.in-page{position:fixed;inset:0;z-index:100;width:100vw;height:100dvh;min-height:0;max-height:none;border:0;border-radius:0}
+@media(max-width:550px){.screen-tools{bottom:89px;max-width:95%}.charge{bottom:53px}}
