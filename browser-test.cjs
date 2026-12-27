@@ -69,6 +69,33 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
      assert.equal(await ev("canvas.getContext('webgl').getError()"),0);
     }
     assert.equal(frames.size,3);
+    const motion=await ev(`(async()=>{
+     const gl=canvas.getContext('webgl'),times=[];
+     const w=canvas.width,h=canvas.height;
+     const a=new Uint8Array(w*h*4),b=new Uint8Array(a.length);
+     function sample(t,buf){
+      sim.elapsed=t;render(sim,'chase',0);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,buf);
+     }
+     sample(0,a);sample(.35,b);
+     let falls=0,water=0;
+     for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2){
+      const i=4*(y*w+x);
+      if(Math.abs(a[i]-b[i])<5)continue;
+      if(y>h*.47&&x<w*.41)falls++;
+      if(y<h*.3)water++;
+     }
+     sample(.35,a);
+     const stable=a.every((c,i)=>c===b[i]);
+     let start=performance.now();
+     for(let i=0;i<9;i++){
+      await new Promise(requestAnimationFrame);
+      sim.elapsed+=.04;render(sim,'chase',0);
+      const t=performance.now();times.push(Math.round(t-start));start=t;
+     }
+     return {falls,water,stable,times};
+    })()`);
+    console.log('water samples / frame intervals (ms)',motion);
+    assert.ok(motion.falls>30&&motion.water>30&&motion.stable);
     console.log('PASS: China reload, Chase/FPV/LOS',quality);
    }
    assert.deepEqual(errors,[]);return;
@@ -124,7 +151,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
    const diff=(a,b)=>a.map((row,i)=>+(row.reduce((sum,n,j)=>sum+Math.abs(n-b[i][j]),0)/row.length).toFixed(2));
    for(const quality of ['low','medium','high']){
     await select('quality',quality);
-    for(const place of ['field','city']){
+    for(const place of ['field','china','city']){
      await select('place',place);
      await select('weather','clear');
      const clear=await frame(),frames=[clear];
@@ -720,5 +747,12 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   assert.ok(await ev("invertKeys.checked&&$('volume').value==='23'&&$('mute').getAttribute('aria-pressed')==='true'&&!effects.context"));
   assert.deepEqual(errors,[]);
   console.log('PASS Chrome: local secure context, Gamepad API, keyboard, camera, mock USB pad, disconnect, mobile width and no JS exceptions');
- }finally{ws?.close();child.kill();await wait(400);fs.rmSync(root,{recursive:true,force:true})}
+ }finally{
+  ws?.close();
+  if(child.exitCode===null&&child.signalCode===null){
+   const exited=new Promise(resolve=>child.once('exit',resolve));
+   child.kill();await exited;
+  }
+  fs.rmSync(root,{recursive:true,force:true,maxRetries:8,retryDelay:150});
+ }
 })().catch(e=>{console.error(e);process.exitCode=1;child.kill()});

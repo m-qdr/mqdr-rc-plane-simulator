@@ -270,3 +270,15 @@ console.log('PASS: five immutable bases, custom traits, paint and invalid settin
  g.step(s,{},.05);assert.ok(s.crashed);
  console.log('PASS: China valley passage, spires, pagodas, eaves and swept bamboo contact');
 }
+{
+ const v=g.valley;
+ assert.ok(v.falls.length>=3);
+ for(const f of v.falls)assert.ok(v.waterAt(f.x,f.z));
+ for(const b of v.canes)assert.ok(!v.waterAt(b.x,b.z));
+ const s=g.initial('china');
+ assert.ok(!v.waterAt(s.x,s.z));
+ s.z=-48;g.step(s,{},.016);assert.ok(s.crashed);
+ const flight=g.initial('china','glider');
+ fly(flight,{pitch:.55,throttle:1},210);
+ assert.ok(!flight.crashed&&!flight.ground);
+}

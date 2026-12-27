@@ -29,7 +29,7 @@ function createScene(canvas){
  varying highp vec3 tint,ray;
  uniform sampler2D grain,occlusion;
  uniform vec3 eye;
- uniform float weather,ticks,drift;
+ uniform float weather,ticks,drift,jade;
  uniform float layer,indoor,detail,castEnabled,opacity;
  vec3 skyColor(vec3 v){
    float sun=max(0.,dot(v,normalize(vec3(.42,.24,1.))));
@@ -108,7 +108,35 @@ function createScene(canvas){
    }
    vec3 c=tint;
    vec3 p=eye+ray;
-   if(layer==1.&&(detail>0.||indoor>2.))c=surface(c,p.xz,dist);
+   // Special valley meshes encode a material number and UVs in the colour slot.
+   if(jade>.5&&tint.r>1.9){
+     vec2 uv=tint.gb;
+     if(tint.r>3.5){
+       float swirl=texture2D(grain,uv*.56+vec2(ticks*.06,-ticks*.14)).r;
+       float cloud=1.-smoothstep(.12,1.,length(uv*2.-1.)+.46*(.5-swirl));
+       gl_FragColor=vec4(.88,1.,.99,cloud*(.24+.66*swirl));return;
+     }else if(tint.r>2.5){
+       vec2 flow=vec2(p.x*.44,p.y*.042+ticks*.64);
+       vec3 foam=texture2D(grain,flow).rgb;
+       float streak=texture2D(grain,flow*vec2(3.9,1.7)+vec2(0.,ticks*.24)).g;
+       float core=smoothstep(.24,.73,foam.r+.27*streak);
+       c=mix(vec3(.18,.64,.71),vec3(.94,1.,1.),core);
+       c+=.15*streak+.24*smoothstep(.85,1.,uv.y);
+     }else{
+       vec2 flow=p.xz+vec2(.14*sin(p.z*3.+ticks*2.),ticks*.81);
+       vec3 ripple=texture2D(grain,flow*vec2(.21,.78)).rgb;
+       float reflected=texture2D(grain,(flow+vec2(ripple.g*.95,.08*ripple.b))*vec2(.069,.029)).r;
+       float shore=smoothstep(.81,1.,abs(uv.x*2.-1.));
+       float light=pow(max(0.,dot(v,normalize(vec3(.38,-.18,1.)))),18.);
+       c=mix(vec3(.025,.31,.37),vec3(.29,.78,.71),.52*ripple.r+.47*shore);
+       c+=vec3(.78,.89,.88)*smoothstep(.66,.82,ripple.g)*(.18+.9*light);
+       c=mix(c,vec3(.035,.175,.18),smoothstep(.43,.72,reflected)*.63);
+       c+=vec3(.41,.69,.75)*smoothstep(.5,.92,ripple.b)*(.22+light);
+       c+=.12*shore+.17*light;
+       c=mix(c,vec3(.65,.81,.68),smoothstep(.89,1.,shore+.14*(ripple.g-.5)));
+       if(castEnabled>.5)c*=1.-.39*texture2D(occlusion,p.xz/640.+.5).a;
+     }
+   }else if(layer==1.&&(detail>0.||indoor>2.))c=surface(c,p.xz,dist);
    if(layer==2.){gl_FragColor=vec4(c,opacity);return;}
    #ifdef HAS_NORMALS
    if(layer==3.||layer==0.){
@@ -126,7 +154,14 @@ function createScene(canvas){
      }
    }
    #endif
-   if(layer==0.){
+   if(layer==0.&&tint.r<1.9){
+     if(jade>.5&&tint.g>tint.r&&tint.b>tint.r&&p.y>1.){
+       vec2 uv=vec2(p.x+p.z*.71,p.y*.36);
+       float strata=texture2D(grain,uv*.09).r;
+       float moss=texture2D(grain,uv*vec2(.055,.34)).g;
+       c*=.68+.68*strata;
+       c+=vec3(.11,.17,.035)*smoothstep(.48,.74,moss+.14*strata);
+     }
      float light=clamp(.56+p.y*.028,.54,1.);
      c*=mix(vec3(.75,.83,.98),vec3(1.1,1.035,.94),light);
      if(indoor>2.){
@@ -147,6 +182,10 @@ function createScene(canvas){
    if(indoor<.5){
      float mist=1.-exp(-max(0.,dist-10.)*.0025);
      vec3 haze=mix(vec3(.61,.75,.87),vec3(1.,.83,.62),pow(max(0.,dot(v,normalize(vec3(.42,.24,1.)))),9.));
+     if(jade>.5){
+       float veil=.0065+.011*exp(-abs(p.y-9.)*.14);
+       c=mix(c,vec3(.71,.86,.82),1.-exp(-max(0.,dist-15.)*veil));
+     }
      if(weather>2.5)c=mix(c,vec3(.77,.82,.85),1.-exp(-max(0.,dist-2.)*.049));
      else if(weather>.5){
        float light=weather>1.5?.68:1.;
@@ -247,14 +286,22 @@ function createScene(canvas){
  const mask=gl.createTexture();
  gl.uniform1i(uniform('occlusion'),1);
  function bakeShadows(){
-  const outdoors=RCGame.trees[place];
+  const outdoors=place==='china'?[]:RCGame.trees[place];
   const size=outdoors&&shadows?1024:1;
   const sheet=document.createElement('canvas');
   sheet.width=sheet.height=size;
   const g=sheet.getContext('2d');
   g.translate(size/2,size/2);g.scale(size/640,size/640);
   if(outdoors&&shadows){
-   const blocks=place==='field'?RCGame.hangars:[...RCGame.buildings,...RCGame.homes];
+   if(place==='china'){
+    for(const p of RCGame.valley.peaks){
+     g.beginPath();g.lineWidth=p.r*1.4;g.lineCap='round';g.moveTo(p.x,p.z);g.lineTo(p.x-p.h*.28,p.z-p.h*.49);g.stroke();
+    }
+    for(const b of RCGame.valley.canes){
+     g.beginPath();g.lineWidth=.64;g.moveTo(b.x,b.z);g.lineTo(b.x-b.h*.34,b.z-b.h*.65);g.stroke();
+    }
+   }
+   const blocks=place==='china'?RCGame.valley.pagodas.map(p=>({...p,w:10,d:10})):place==='field'?RCGame.hangars:[...RCGame.buildings,...RCGame.homes];
    for(const {x,z,h,w,d} of blocks){
     const l=x-w/2,r=x+w/2,a=z-d/2,b=z+d/2,u=h*.5,v=h*1.17;
     g.beginPath();g.moveTo(l,b);g.lineTo(l-u,b-v);g.lineTo(l-u,a-v);
@@ -453,7 +500,44 @@ function createScene(canvas){
   }
   for(let z=-42;z<=42;z+=6)mark(0,z,.23,3,amber);
  }
+ const sprayBuffer=gl.createBuffer();
+ let sprayCount=0;
+ function valleyWater(){
+  const solids=data;
+  function strip(tag,a,b,c,d){
+   for(const v of [a,b,c,a,c,d])data.push(v[0],v[1],v[2],tag,v[3],v[4]);
+  }
+  data=decals;
+  function banks(z){return RCGame.valley.river(z).map((x,i)=>[x,0,z,i,0])}
+  let edge=banks(-400);
+  for(let z=-399;z<=400;z++){
+   const next=banks(z);
+   strip(2,edge[0],edge[1],next[1],next[0]);edge=next;
+  }
+  data=solids;
+  const mist=[];
+  for(const {x,z,h,w,r} of RCGame.valley.falls){
+   // Bend over the ledge and fan out at the plunge pool.
+   const point=(u,t)=>[x+(u-.5)*w*(.78+.37*t),h*(1-t),
+    z+r*.54*Math.exp(-t*12)-t*1.25+.28*Math.sin(u*19+x),u,t];
+   const n=quality==='low'?7:16;
+   for(let i=0;i<n;i++)for(let j=0;j<16;j++){
+    const u=i/n,v=(i+1)/n,t=j/16,k=(j+1)/16;
+    strip(3,point(u,t),point(v,t),point(v,k),point(u,k));
+   }
+   data=mist;
+   for(let i=-2;i<=2;i++){
+    const angle=i*.32;
+    const puff=(u,v)=>[x+w*(i*.23+(u-.5)*.99*Math.cos(angle)),v*(4.8+.8*Math.cos(i))-1,
+     z-1.5-Math.cos(i)+w*(u-.5)*Math.sin(angle),u,v];
+    strip(4,puff(0,0),puff(1,0),puff(1,1),puff(0,1));
+   }
+   data=solids;
+  }
+  data=mist;sprayCount=upload(sprayBuffer,gl.STATIC_DRAW);data=solids;
+ }
  function jadeValley(){
+  valleyWater();
   const {peaks,pagodas,canes}=RCGame.valley;
   const low=quality==='low',high=quality==='high';
   for(const p of peaks){
@@ -476,7 +560,8 @@ function createScene(canvas){
    }
   }
   for(const {x,z,tiers,h} of pagodas){
-   box(x,0,z,10.8,1,10.8,0x9c9986);
+   box(x,0,z,10.8,.64,10.8,0x7e7970);
+   box(x,.64,z,10.55,.36,10.55,0xb4ae95);
    for(const {y,r} of tiers){
     const w=r*.53;
     box(x,y,z,2*w,3,2*w,0xb73520);
@@ -485,9 +570,21 @@ function createScene(canvas){
       box(x+j*w*.56,y+.7,z+a*w,w*.4,1.25,.09,0xffc261);
       box(x+a*w,y+.7,z+j*w*.56,.09,1.25,w*.4,0xffc261);
      }
+     if(!low){
+      for(let j=-3;j<=3;j++){
+       box(x+j*w*.28,y+.67,z+a*(w+.065),.066,1.31,.05,0x67322a);
+       box(x+a*(w+.065),y+.67,z+j*w*.28,.05,1.31,.066,0x67322a);
+      }
+      box(x,y+1.59,z+a*(w+.072),w*1.7,.075,.04,0x67322a);
+      box(x+a*(w+.072),y+1.59,z,.04,.075,w*1.7,0x67322a);
+     }
      for(const b of [-1,1]){
       box(x+a*w,y,z+b*w,.31,2.9,.31,0x8d231e);
-      if(!low)oval(x+a*r*.79,y+2.1,z+b*r*.79,.25,.42,.25,0xff491a,8);
+      if(!low){
+       const lx=x+a*r*.79,lz=z+b*r*.79;
+       box(lx,y+1.36,lz,.065,1.61,.065,0xffbb37);
+       oval(lx,y+2.1,lz,.29,.44,.29,0xff491a,8);
+      }
      }
     }
     box(x,y+.04,z,2*w+.36,.17,2*w+.36,0x57242a);
@@ -520,7 +617,8 @@ function createScene(canvas){
     }
    }
   }
-  mark(0,-83,10,49,0xc09968);
+  mark(0,-83,10,49,0xb27b51);
+  for(let i=0;i<49;i++)mark(0,i-107,10,.045,0x825236);
   for(const a of [-1,1])mark(a*4.6,-83,.16,49,0x703727);
  }
  function world(){
@@ -894,6 +992,7 @@ function createScene(canvas){
   gl.uniform2f(uniform('scale'),zoom*canvas.height/canvas.width,zoom);
   // First quad owns ground depth. Paint decals and shadow before any solids.
   const shadow=plane(s,axes),total=upload(craft,gl.DYNAMIC_DRAW);
+  gl.uniform1f(uniform('jade'),place==='china'?1:0);
   gl.uniform1f(uniform('weather'),RCGame.outdoors(place)?({cloud:1,rain:2,fog:3}[s.weather]||0):0);
   gl.uniform1f(uniform('ticks'),s.elapsed);
   gl.uniform1f(uniform('drift'),s.wind);
@@ -931,5 +1030,9 @@ function createScene(canvas){
   if(skyEnd>6)draw(terrain,skyEnd-6,6);
   gl.uniform1f(layer,3);
   if(!fpv)draw(craft,total-shadow,shadow);
+  if(place==='china'){
+   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+   gl.depthMask(false);draw(sprayBuffer,sprayCount);gl.depthMask(true);gl.disable(gl.BLEND);
+  }
  };
 }

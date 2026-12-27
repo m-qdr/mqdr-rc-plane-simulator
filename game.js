@@ -75,7 +75,7 @@
   const peaks=[],pagodas=[],canes=[],falls=[];
   function peak(x,z,r,h,water=0){
     const rings=[[0,1],[.12,.89],[.39,.84],[.43,.76],[.73,.71],[.88,.6],[.96,.46],[1,.29]]
-      .map(([y,w])=>({y:y*h,r:w*r}));
+      .map(([y,w])=>({y:y*h,r:w*r*(water||!y?1:1-.28*y*(1+Math.cos(x+z)))}));
     peaks.push({x,z,r,h,rings});
     if(water)falls.push({x,z:z-r-1,h:h*.89,w:water,r});
   }
@@ -97,6 +97,8 @@
   for(const side of [-1,1])for(let i=0;i<42;i++){
     const z=-108+i*5.6,x=side*(15+9*(1+Math.sin(i*2.7+side)));
     if(peaks.some(p=>Math.hypot(x-p.x,z-p.z)<p.r+3)||pagodas.some(p=>Math.hypot(x-p.x,z-p.z)<8))continue;
+    const [l,r]=river(z);
+    if(x>l-3&&x<r+3)continue;
     for(let j=0;j<4;j++)canes.push({x:x+1.4*Math.sin(j*4),z:z+1.5*Math.cos(j*4),h:5+2*Math.sin(i+j*3)+j});
   }
   function valleyHit(x,y,z,r){
@@ -120,10 +122,29 @@
     }
     return canes.some(b=>y<b.h+r&&Math.abs(x-b.x)<r+.13&&Math.hypot(x-b.x,z-b.z)<r+.13);
   }
-  const valley={peaks,pagodas,canes,falls,hit:valleyHit};
+  // A winding channel widens into a basin at each cascade.
+  function river(z){
+    const mid=4*Math.sin(z*.063)+1.5*Math.sin(z*.147),w=7.6+1.4*Math.cos(z*.09);
+    let left=mid-w,right=mid+w;
+    for(const f of falls){
+      const u=Math.abs(z-f.z)/19;
+      if(u>=1)continue;
+      const k=(1-u*u)**2;
+      if(f.x<0)left+=(f.x-f.w-left)*k;
+      else right+=(f.x+f.w-right)*k;
+    }
+    return [left+.37*Math.sin(z*.83)+.17*Math.cos(z*1.71),
+      right+.32*Math.cos(z*.61)-.19*Math.sin(z*1.3)];
+  }
+  function waterAt(x,z){
+    if(Math.abs(z)>400||Math.abs(x)<=5&&Math.abs(z+83)<=24.5)return false;
+    const i=Math.floor(z),u=z-i,[a,b]=river(i),[c,d]=river(i+1);
+    return x>a+u*(c-a)&&x<b+u*(d-b);
+  }
+  const valley={peaks,pagodas,canes,falls,river,waterAt,hit:valleyHit};
   function outsideHit(s){
     const city=s.place==='city',r=models[s.model].span/2;
-    if(s.place==='china')return valleyHit(s.x,s.y,s.z,r);
+    if(s.place==='china')return valleyHit(s.x,s.y,s.z,r)||(s.ground&&waterAt(s.x,s.z));
     const near=(b,w=b.w,d=b.d)=>Math.abs(s.x-b.x)<w/2+r&&Math.abs(s.z-b.z)<d/2+r;
     if(s.y<.55+r&&lights.some(b=>near(b)))return true;
     if(city&&buildings.some(b=>near(b)&&(s.y<b.h+r||s.y<b.h+2+r&&near(b,b.w*.6,b.d*.6))))return true;
