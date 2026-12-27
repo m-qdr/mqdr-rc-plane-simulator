@@ -230,13 +230,13 @@ for(const model of Object.keys(g.models)){
  for(let i=0;i<20;i++)g.step(s,{},.05);
  assert.ok(Math.abs(s.surfaces.roll)<1e-6);
 }
-for(const place of ['field','city','hall','small']){
+for(const place of ['field','city','china','hall','small']){
  const drift=wind=>{
   const s=Object.assign(g.initial(place),{wind,ground:false,y:3,speed:10});
   g.step(s,{},.05);return s.x;
  };
  assert.equal(drift(0),0);
- assert.equal(drift(1)>0&&drift(-1)<0,['field','city'].includes(place));
+ assert.equal(drift(1)>0&&drift(-1)<0,['field','city','china'].includes(place));
 }
 for(const base of Object.keys(g.models)){
  const copy={base,name:'Тест',color:'#abcd01',weight:100,thrust:100,capacity:100,drain:100,agility:100};
@@ -278,7 +278,10 @@ console.log('PASS: five immutable bases, custom traits, paint and invalid settin
  const s=g.initial('china');
  assert.ok(!v.waterAt(s.x,s.z));
  s.z=-48;g.step(s,{},.016);assert.ok(s.crashed);
- const flight=g.initial('china','glider');
- fly(flight,{pitch:.55,throttle:1},210);
- assert.ok(!flight.crashed&&!flight.ground);
+ for(const model of Object.keys(g.models)){
+  const flight=g.initial('china',model);
+  for(let i=0;i<350&&flight.ground&&!flight.crashed;i++)g.step(flight,{throttle:1,pitch:.6},1/60);
+  assert.ok(!flight.crashed&&!flight.ground&&flight.z< -58.5);
+ }
+ console.log('PASS: five takeoffs, dry bamboo, plunge pools and river contact');
 }

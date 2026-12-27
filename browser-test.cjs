@@ -39,7 +39,8 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
    assert.ok(await ev("sticks.hidden&&!running&&$('releases').open&&$('releases').scrollWidth<=$('releases').clientWidth"));
    await tap('Tab','Tab',9);
    assert.equal(await ev('document.activeElement.id'),'release-list');
-   await tap('End','End',35);await wait(500);
+   await tap('End','End',35);
+   for(let i=0;i<40&&!await ev("$('release-list').scrollTop>0");i++)await wait(100);
    assert.ok(await ev("$('release-list').scrollTop>0&&$('close-releases').getBoundingClientRect().top>=0"));
    await clickUI('#close-releases');await wait(150);
    assert.ok(await ev("!$('releases').open&&document.activeElement.id==='version'"));
@@ -51,7 +52,12 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
    await ev("$('place').focus()");
    await cdp('Input.dispatchKeyEvent',{type:'char',text:'д',key:'д'});
    await ev("$('weather').value='clear';$('wind').value='0';$('weather').dispatchEvent(new Event('change'))");
-   await cdp('Page.reload');await wait(1000);
+   const origin=await ev('performance.timeOrigin');
+   await cdp('Page.reload');
+   for(let i=0;i<100;i++){
+    await wait(100);
+    if(await ev(`performance.timeOrigin!==${origin}&&document.readyState==='complete'&&typeof sim==='object'`))break;
+   }
    assert.ok(await ev("sim.place==='china'&&!$('outside').hidden&&sim.weather==='clear'"));
    await ev("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});$('overlay').hidden=true;Object.assign(sim,{z:-60,y:8,ground:false})");
    for(const quality of ['low','medium','high']){
@@ -464,7 +470,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   assert.ok(mint.takeoff>1&&mint.flying&&Math.abs(mint.held-mint.cruise)<.05&&mint.slow<mint.fast);
   // Quality is visual only. Capture output and check identical physical contacts.
   const originalWidth=await ev('canvas.width');
-  for(const [place,quality,model] of [['field','high','glider'],['city','medium','ruby'],['hall','low','dart'],['small','medium','moth']]){
+  for(const [place,quality,model] of [['field','high','glider'],['city','medium','ruby'],['china','low','glider'],['hall','low','dart'],['small','medium','moth']]){
    await ev(`$('model').value='${model}';$('place').value='${place}';$('place').dispatchEvent(new Event('change'));
     $('quality').value='${quality}';$('quality').dispatchEvent(new Event('change'));$('start').click();`);
    await wait(300);
@@ -481,7 +487,11 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
     const shot=await cdp('Page.captureScreenshot',{format:'png'});
     fs.writeFileSync('v11-'+place+'.png',Buffer.from(shot.data,'base64'));
    }
-   assert.ok(await ev(`['field','city'].every(p=>{
+   assert.ok(await ev(`['field','city','china'].every(p=>{
+     if(p==='china'){
+       const t=G.valley.canes[0],s=Object.assign(G.initial(p),{x:t.x,y:1,z:t.z,ground:false});
+       return G.step(s,{},0).crashed;
+     }
      const t=G.trees[p][0],s=Object.assign(G.initial(p),{x:t.x,y:1,z:t.z,ground:false});
      return G.step(s,{},0).crashed;
    })`));

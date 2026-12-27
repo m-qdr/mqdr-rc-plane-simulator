@@ -119,9 +119,10 @@ function createScene(canvas){
        vec2 flow=vec2(p.x*.44,p.y*.042+ticks*.64);
        vec3 foam=texture2D(grain,flow).rgb;
        float streak=texture2D(grain,flow*vec2(3.9,1.7)+vec2(0.,ticks*.24)).g;
-       float core=smoothstep(.24,.73,foam.r+.27*streak);
+       float core=smoothstep(.32,.89,foam.r+.29*streak);
        c=mix(vec3(.18,.64,.71),vec3(.94,1.,1.),core);
-       c+=.15*streak+.24*smoothstep(.85,1.,uv.y);
+       c+=.13*streak+.24*smoothstep(.85,1.,uv.y);
+       c+=.13*sin(uv.x*34.+foam.g)*foam.r;
      }else{
        vec2 flow=p.xz+vec2(.14*sin(p.z*3.+ticks*2.),ticks*.81);
        vec3 ripple=texture2D(grain,flow*vec2(.21,.78)).rgb;
@@ -155,7 +156,7 @@ function createScene(canvas){
    }
    #endif
    if(layer==0.&&tint.r<1.9){
-     if(jade>.5&&tint.g>tint.r&&tint.b>tint.r&&p.y>1.){
+     if(jade>.5&&detail>.5&&tint.g>tint.r&&tint.b>tint.r&&p.y>1.&&dist<155.){
        vec2 uv=vec2(p.x+p.z*.71,p.y*.36);
        float strata=texture2D(grain,uv*.09).r;
        float moss=texture2D(grain,uv*vec2(.055,.34)).g;
@@ -525,11 +526,12 @@ function createScene(canvas){
     const u=i/n,v=(i+1)/n,t=j/16,k=(j+1)/16;
     strip(3,point(u,t),point(v,t),point(v,k),point(u,k));
    }
+   // Foam around the foot of the falls uses the same soft material as spray.
    data=mist;
    for(let i=-2;i<=2;i++){
     const angle=i*.32;
     const puff=(u,v)=>[x+w*(i*.23+(u-.5)*.99*Math.cos(angle)),v*(4.8+.8*Math.cos(i))-1,
-     z-1.5-Math.cos(i)+w*(u-.5)*Math.sin(angle),u,v];
+     z-3.2-Math.cos(i)+w*(u-.5)*Math.sin(angle),u,v];
     strip(4,puff(0,0),puff(1,0),puff(1,1),puff(0,1));
    }
    data=solids;
@@ -540,7 +542,8 @@ function createScene(canvas){
   valleyWater();
   const {peaks,pagodas,canes}=RCGame.valley;
   const low=quality==='low',high=quality==='high';
-  for(const p of peaks){
+  // Submit the central rock walls before distant scenery for early depth rejection.
+  for(const p of [...peaks].sort((a,b)=>a.x*a.x+a.z*a.z-b.x*b.x-b.z*b.z)){
    const {x,z,rings,h}=p,n=Math.hypot(x,z)>180?8:low?12:20;
    const vertex=(ring,i)=>[x+ring.r*Math.cos(i*2*Math.PI/n),ring.y,z+ring.r*Math.sin(i*2*Math.PI/n)];
    for(let i=0;i<n;i++){
