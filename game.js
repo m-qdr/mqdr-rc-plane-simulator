@@ -71,8 +71,59 @@
   }
   const lights=[];
   for(const a of [-1,1])for(let z=-100;z<=100;z+=20)lights.push({x:a*9,z,w:.4,d:.4,h:.55});
+  // Fictional valley. Both mesh and hit tests use the same terraced rings.
+  const peaks=[],pagodas=[],canes=[],falls=[];
+  function peak(x,z,r,h,water=0){
+    const rings=[[0,1],[.12,.89],[.39,.84],[.43,.76],[.73,.71],[.88,.6],[.96,.46],[1,.29]]
+      .map(([y,w])=>({y:y*h,r:w*r}));
+    peaks.push({x,z,r,h,rings});
+    if(water)falls.push({x,z:z-r-1,h:h*.89,w:water,r});
+  }
+  peak(-22,-5,12,34,8);peak(29,40,16,54,11);peak(-25,105,18,69,13);
+  peak(12,171,21,50,10);peak(-32,-149,17,43,9);
+  for(const side of [-1,1])for(let i=-7;i<=8;i++){
+    const n=i+8+side*3;
+    peak(side*(54+11*Math.cos(n*2)),i*32,15+6*Math.sin(n),46+24*Math.cos(n*4));
+    peak(side*(108+18*Math.sin(n)),i*48,32+7*Math.sin(n*3),82+45*Math.sin(n*5));
+  }
+  for(let i=0;i<36;i++){
+    const a=i*Math.PI/18,d=280+24*Math.cos(4*i);
+    peak(d*Math.sin(a),d*Math.cos(a),34+9*Math.sin(i),101+49*Math.cos(i*7));
+  }
+  for(const [x,z,count] of [[16,-34,4],[-19,36,5],[15,92,3],[-21,-118,3],[36,157,6]]){
+    const tiers=Array.from({length:count},(_,i)=>({y:1+i*4,r:5.2-i*.51}));
+    pagodas.push({x,z,tiers,h:count*4+3});
+  }
+  for(const side of [-1,1])for(let i=0;i<42;i++){
+    const z=-108+i*5.6,x=side*(15+9*(1+Math.sin(i*2.7+side)));
+    if(peaks.some(p=>Math.hypot(x-p.x,z-p.z)<p.r+3)||pagodas.some(p=>Math.hypot(x-p.x,z-p.z)<8))continue;
+    for(let j=0;j<4;j++)canes.push({x:x+1.4*Math.sin(j*4),z:z+1.5*Math.cos(j*4),h:5+2*Math.sin(i+j*3)+j});
+  }
+  function valleyHit(x,y,z,r){
+    for(const p of peaks){
+      if(y>p.h+r||Math.abs(x-p.x)>p.r+r||Math.abs(z-p.z)>p.r+r)continue;
+      const t=Math.max(0,y-r);
+      for(let i=1;i<p.rings.length;i++){
+        const a=p.rings[i-1],b=p.rings[i];
+        if(t>b.y)continue;
+        if(Math.hypot(x-p.x,z-p.z)<=r+a.r+(b.r-a.r)*(t-a.y)/(b.y-a.y))return true;
+        break;
+      }
+    }
+    for(const p of pagodas){
+      const d=Math.max(Math.abs(x-p.x),Math.abs(z-p.z))-r;
+      if(d<=5.4&&y<=1+r||d<.22&&y<=p.h+r)return true;
+      for(const t of p.tiers){
+        if(y<t.y-r||y>t.y+4+r)continue;
+        if(d<t.r*.53||y>=t.y+2.2-r&&d<t.r)return true;
+      }
+    }
+    return canes.some(b=>y<b.h+r&&Math.abs(x-b.x)<r+.13&&Math.hypot(x-b.x,z-b.z)<r+.13);
+  }
+  const valley={peaks,pagodas,canes,falls,hit:valleyHit};
   function outsideHit(s){
     const city=s.place==='city',r=models[s.model].span/2;
+    if(s.place==='china')return valleyHit(s.x,s.y,s.z,r);
     const near=(b,w=b.w,d=b.d)=>Math.abs(s.x-b.x)<w/2+r&&Math.abs(s.z-b.z)<d/2+r;
     if(s.y<.55+r&&lights.some(b=>near(b)))return true;
     if(city&&buildings.some(b=>near(b)&&(s.y<b.h+r||s.y<b.h+2+r&&near(b,b.w*.6,b.d*.6))))return true;
@@ -90,7 +141,7 @@
     }
     return false;
   }
-  const outdoors=place=>place==='field'||place==='city';
+  const outdoors=place=>place==='field'||place==='city'||place==='china';
   const initial=(place='field',model='breeze',mode='angle')=>({
     place,model,mode,x:0,y:clearance(model),battery:100,finished:false,z:place==='small'?smallHall.start:place==='hall'?gliderHall.start:-85,heading:0,bank:0,pitch:0,
     weather:"clear",wind:0,elapsed:0,surfaces:{roll:0,pitch:0,yaw:0},speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,yawRate:0,turn:0,vy:0,spin:0,stall:false
@@ -231,7 +282,7 @@
       }
     }
     // Sample fast passes so slim trunks and edge lights cannot be skipped.
-    if(!s.crashed&&trees[s.place]){
+    if(!s.crashed&&outdoors(s.place)){
       const x=s.x,y=s.y,z=s.z,n=Math.ceil(Math.hypot(x-x0,y-y0,z-z0)/.25);
       for(let i=1;i<n;i++){
         s.x=x0+(x-x0)*i/n;s.y=y0+(y-y0)*i/n;s.z=z0+(z-z0)*i/n;
@@ -243,6 +294,6 @@
     return s;
   }
   const observerEye=place=>place==='small'?smallHall.eye:place==='hall'?gliderHall.eye:[12,1.75,-65];
-  const game={colors,ranges,validCopy,customize,outdoors,basis,trees,homes,hangars,lights,observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,smallHall,gliderHall};
+  const game={valley,colors,ranges,validCopy,customize,outdoors,basis,trees,homes,hangars,lights,observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,smallHall,gliderHall};
   if(typeof module==='object')module.exports=game;else root.RCGame=game;
 })(globalThis);

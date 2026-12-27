@@ -305,7 +305,7 @@ function setup(){
 function controlHint(){
  $('touch-pitch-option').hidden=!touch.checked;
  $('touch-direction').textContent=invertTouch.checked?'Правый вниз поднимает нос.':'Правый вверх поднимает нос.';
- document.querySelector('.start p:last-of-type').textContent=(touch.checked?'Слева добавь газ, затем плавно '+(invertTouch.checked?'опусти':'подними')+' правый стик. ':'W — разгон, '+(invertKeys.checked?'↓':'↑')+' — поднять нос. ')+(sim.place==='small'?'Зал 28 × 16 м, потолок 7 м. Выбери «Мяту» или «Рубин» и начинай поворот сразу после взлёта.':sim.place==='hall'?'Ангар 72 × 118 м. Попробуй «Планер» и начни разворот до ворот.':'Для поворота плавно накрени самолёт.');
+ document.querySelector('.start p:last-of-type').textContent=(touch.checked?'Слева добавь газ, затем плавно '+(invertTouch.checked?'опусти':'подними')+' правый стик. ':'W — разгон, '+(invertKeys.checked?'↓':'↑')+' — поднять нос. ')+(sim.place==='china'?'Держись над рекой. Впереди между скалами откроется проход.':sim.place==='small'?'Зал 28 × 16 м, потолок 7 м. Выбери «Мяту» или «Рубин» и начинай поворот сразу после взлёта.':sim.place==='hall'?'Ангар 72 × 118 м. Попробуй «Планер» и начни разворот до ворот.':'Для поворота плавно накрени самолёт.');
 }
 $('place').onchange=$('model').onchange=()=>{setup();save()};
 $('clear-settings').onclick=()=>{

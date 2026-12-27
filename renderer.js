@@ -453,9 +453,79 @@ function createScene(canvas){
   }
   for(let z=-42;z<=42;z+=6)mark(0,z,.23,3,amber);
  }
+ function jadeValley(){
+  const {peaks,pagodas,canes}=RCGame.valley;
+  const low=quality==='low',high=quality==='high';
+  for(const p of peaks){
+   const {x,z,rings,h}=p,n=Math.hypot(x,z)>180?8:low?12:20;
+   const vertex=(ring,i)=>[x+ring.r*Math.cos(i*2*Math.PI/n),ring.y,z+ring.r*Math.sin(i*2*Math.PI/n)];
+   for(let i=0;i<n;i++){
+    const light=.82+.22*Math.sin(i*2*Math.PI/n+.3)+.07*Math.sin(i*23+x);
+    for(let j=1;j<rings.length;j++){
+     const a=rings[j-1],b=rings[j];
+     const rock=(i+j)%4===0?0x476962:0x567775;
+     face(j===3||j>5?0x46804d:rock,light*(.78+j*.044),vertex(a,i),vertex(b,i),vertex(b,i+1),vertex(a,i+1));
+    }
+    face(0x7caa54,light,vertex(rings.at(-1),i),vertex(rings.at(-1),i+1),[x,h,z]);
+   }
+   if(!low&&Math.hypot(x,z)<150){
+    for(let j=0;j<(high?12:6);j++){
+     const ring=rings[j%2?3:6],a=2.4*j+x;
+     oval(x+ring.r*Math.sin(a),ring.y-.55,z+ring.r*Math.cos(a),1.6,.85,1.5,j%3?0x386944:0x729339,6);
+    }
+   }
+  }
+  for(const {x,z,tiers,h} of pagodas){
+   box(x,0,z,10.8,1,10.8,0x9c9986);
+   for(const {y,r} of tiers){
+    const w=r*.53;
+    box(x,y,z,2*w,3,2*w,0xb73520);
+    for(const a of [-1,1]){
+     for(let j=-1;j<=1;j++){
+      box(x+j*w*.56,y+.7,z+a*w,w*.4,1.25,.09,0xffc261);
+      box(x+a*w,y+.7,z+j*w*.56,.09,1.25,w*.4,0xffc261);
+     }
+     for(const b of [-1,1]){
+      box(x+a*w,y,z+b*w,.31,2.9,.31,0x8d231e);
+      if(!low)oval(x+a*r*.79,y+2.1,z+b*r*.79,.25,.42,.25,0xff491a,8);
+     }
+    }
+    box(x,y+.04,z,2*w+.36,.17,2*w+.36,0x57242a);
+    // Four swept eaves with raised corners and a gilt fascia.
+    for(let side=0;side<4;side++){
+     const a=side*Math.PI/2;
+     const point=(u,v,dy=0)=>{
+      const d=r*(1-v*.62),l=u*d;
+      return [x+l*Math.cos(a)+d*Math.sin(a),y+2.44+1.55*v*v+.72*u**4*(1-v)+dy,z+d*Math.cos(a)-l*Math.sin(a)];
+     };
+     const n=low?6:12;
+     for(let i=0;i<n;i++){
+      const u=2*i/n-1,t=u+2/n;
+      for(const v of [0,.5])face(i%2?0x175358:0x246664,1,point(u,v),point(t,v),point(t,v+.5),point(u,v+.5));
+      face(0xf5ac47,1,point(u,0),point(t,0),point(t,0,-.16),point(u,0,-.16));
+     }
+    }
+   }
+   box(x,h-2.1,z,.32,2.1,.32,0xffbb52);
+   oval(x,h-.33,z,.32,.33,.32,0xffda72,8);
+  }
+  for(const {x,z,h} of canes){
+   box(x,0,z,.18,h,.18,0x678832);
+   for(let j=0;j<(low?3:7);j++){
+    const y=h*(.53+.075*j),a=j*2.4+x,dx=Math.cos(a),dz=Math.sin(a);
+    if(high)box(x,y,z,.22,.09,.22,0xb4be5b);
+    for(let k=-1;k<=1;k++){
+     const l=1.45-.36*Math.abs(k),u=dx*l+k*.46*dz,v=dz*l-k*.46*dx;
+     face(k?0x3d863d:0x89b842,1,[x,y,z],[x+u*.6,y+.68,z+v*.6],[x+u,y+.31,z+v],[x+u*.49,y+.33,z+v*.49]);
+    }
+   }
+  }
+  mark(0,-83,10,49,0xc09968);
+  for(const a of [-1,1])mark(a*4.6,-83,.16,49,0x703727);
+ }
  function world(){
   const hall=place==='hall'||place==='small',city=place==='city';
-  rect(0,0,0,6200,6200,place==='hall'?0x82949e:hall?0xe5ac70:city?0x789688:0x91b967);
+  rect(0,0,0,6200,6200,place==='hall'?0x82949e:hall?0xe5ac70:city?0x789688:place==='china'?0x598655:0x91b967);
   skyEnd=6;
   if(!hall){
    // A faceted sky dome extends past the play area.
@@ -491,6 +561,7 @@ function createScene(canvas){
    if(place==='small')return compactCourt();
    return gliderHangar();
   }
+  if(place==='china')return jadeValley();
   // Staggered ridges with irregular snow lines and sunlit rock faces.
   for(let i=0;i<58;i++){
    const t=i*2*Math.PI/58,x=510*Math.sin(t),z=510*Math.cos(t);
@@ -602,7 +673,7 @@ function createScene(canvas){
   follow.amount+=((s.ground?0:.78)-follow.amount)*(1-Math.exp(-elapsed/.18));
   const amount=follow.amount;
   const offset=forward.map((v,i)=>.61*up[i]-back*v);
-  const eye=origin.map((v,i)=>v+offset[i]+amount*(follow.anchor[i]-v));
+  let eye=origin.map((v,i)=>v+offset[i]+amount*(follow.anchor[i]-v));
   const c=Math.cos(.18),sn=Math.sin(.18);
   const cam={right,forward:forward.map((v,i)=>c*v-sn*up[i]),
    up:up.map((v,i)=>c*v+sn*forward[i])};
@@ -646,6 +717,14 @@ function createScene(canvas){
    }
   }
 
+  if(place==='china'){
+   for(let j=1;j<=20;j++){
+    const pt=origin.map((v,i)=>v+(eye[i]-v)*j/20);
+    if(RCGame.valley.hit(...pt,.14)){
+     eye=origin.map((v,i)=>v+(eye[i]-v)*(j-1)/20);break;
+    }
+   }
+  }
   // Correct framing after obstruction by the shortest rotation between
   // the ideal and constrained boom vectors, preserving the local roll.
   const actual=eye.map((v,i)=>v-origin[i]);

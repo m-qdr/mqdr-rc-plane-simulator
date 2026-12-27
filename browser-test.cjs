@@ -47,6 +47,32 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
    assert.deepEqual(errors,[]);
    console.log('PASS: release list, pause, hotkeys, Escape, focus, mobile scroll and sticks');return;
   }
+  if(process.argv.includes('--china-only')){
+   await ev("$('place').focus()");
+   await cdp('Input.dispatchKeyEvent',{type:'char',text:'д',key:'д'});
+   await ev("$('weather').value='clear';$('wind').value='0';$('weather').dispatchEvent(new Event('change'))");
+   await cdp('Page.reload');await wait(1000);
+   assert.ok(await ev("sim.place==='china'&&!$('outside').hidden&&sim.weather==='clear'"));
+   await ev("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});$('overlay').hidden=true;Object.assign(sim,{z:-60,y:8,ground:false})");
+   for(const quality of ['low','medium','high']){
+    await ev(`$('quality').value='${quality}';$('quality').dispatchEvent(new Event('change'))`);
+    const frames=new Set();
+    for(const camera of ['chase','fpv','los']){
+     await ev(`if(view!=='${camera}')$('camera').click()`);
+     assert.equal(await ev('view'),camera);
+     await ev("new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))");
+     const clip=await ev("(()=>{const {x,y,width,height}=canvas.getBoundingClientRect();return {x,y,width,height,scale:.8}})()");
+     const shot=await cdp('Page.captureScreenshot',{format:'jpeg',quality:90,clip});
+     assert.ok(shot.data.length>8000);frames.add(shot.data);
+     if(quality==='high'&&process.argv.includes('--save-china'))
+      fs.writeFileSync('comparisons/china-'+camera+'.jpg',Buffer.from(shot.data,'base64'));
+     assert.equal(await ev("canvas.getContext('webgl').getError()"),0);
+    }
+    assert.equal(frames.size,3);
+    console.log('PASS: China reload, Chase/FPV/LOS',quality);
+   }
+   assert.deepEqual(errors,[]);return;
+  }
   if(process.argv.includes('--hangar-only')){
    await ev("$('place').value='hall';$('model').value='glider';$('place').dispatchEvent(new Event('change'))");
    await cdp('Page.reload');await wait(1100);

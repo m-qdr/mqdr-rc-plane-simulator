@@ -256,3 +256,17 @@ for(const base of Object.keys(g.models)){
   assert.equal(g.customize({...copy,...bad}),null);
 }
 console.log('PASS: five immutable bases, custom traits, paint and invalid settings');
+{
+ const v=g.valley;
+ assert.ok(g.outdoors('china'));
+ for(const p of v.peaks)assert.ok(v.hit(p.x,p.h*.65,p.z,.2));
+ for(const p of v.pagodas){
+  assert.ok(v.hit(p.x+4,3.6,p.z,.2));
+  assert.ok(!v.hit(p.x+4,1.8,p.z,.2));
+ }
+ for(const b of v.canes)assert.ok(v.hit(b.x,2,b.z,.2));
+ for(let z=-95;z<=140;z++)assert.ok(!v.hit(0,4,z,1));
+ const b=v.canes[0],s=Object.assign(g.initial('china','moth'),{ground:false,x:b.x,z:b.z-1,y:2,speed:44});
+ g.step(s,{},.05);assert.ok(s.crashed);
+ console.log('PASS: China valley passage, spires, pagodas, eaves and swept bamboo contact');
+}
