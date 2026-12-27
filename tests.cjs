@@ -40,12 +40,34 @@ for(const [place,pos] of [['hall',{x:37}],['hall',{y:24,ground:false}],['city',{
 }
 console.log('PASS: all aircraft, throttle lag, stall, landing, hall and city collisions');
 
-const angles=['assist','sport','manual'].map(mode=>{
- const a=Object.assign(g.initial('field','breeze',mode),{ground:false,y:40,speed:15,bank:.6,pitch:.2});
- for(let i=0;i<60;i++)g.step(a,{throttle:.6},1/60);
- return a;
-});
-for(const k of ['bank','pitch'])assert.ok(angles[0][k]<angles[1][k]&&angles[1][k]<angles[2][k]);
-assert.equal(angles[2].bank,.6);
-assert.equal(angles[2].pitch,.2);
-console.log('PASS: neutral-stick assistance levels');
+function airborne(mode){
+ return Object.assign(g.initial('field','breeze',mode),{ground:false,y:90,speed:19,bank:.6,pitch:.2});
+}
+function fly(a,input,n){
+ for(let i=0;i<n;i++)g.step(a,{throttle:.85,...input},1/60);
+ assert.ok(!a.crashed);
+}
+const a=airborne('angle'),b=airborne('acro');
+fly(a,{},120);fly(b,{},120);
+assert.ok(Math.abs(a.bank)+Math.abs(a.pitch)<.01);
+assert.ok(Math.abs(b.bank-.6)+Math.abs(b.pitch-.2)<1e-8);
+fly(a,{roll:1},120);
+assert.ok(Math.abs(a.bank-1.05)<.01);
+for(const [stick,angle] of [['roll','bank'],['pitch','pitch']]){
+ const ac=airborne('acro');
+ let rotation=0;
+ for(let i=0;i<165;i++){
+  const prev=ac[angle];
+  fly(ac,{[stick]:1},1);
+  const diff=ac[angle]-prev;
+  rotation+=Math.atan2(Math.sin(diff),Math.cos(diff));
+ }
+ assert.ok(rotation>2*Math.PI,stick);
+ fly(ac,{},60);
+ const held=ac[angle];
+ fly(ac,{},30);
+ assert.ok(Math.abs(ac[angle]-held)<.001);
+ ac.mode='angle';fly(ac,{},150);
+ assert.ok(Math.abs(ac[angle])<.01);
+}
+console.log('PASS: ANGLE targets and recovery, ACRO neutral and full rolls/loops');

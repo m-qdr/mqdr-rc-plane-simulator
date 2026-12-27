@@ -32,10 +32,10 @@ function camera(){
 }
 function updateMode(){
  sim.mode=$('mode').value;
+ document.querySelector('.scene-foot span').textContent=[$('place'),$('model')].map(el=>el.selectedOptions[0].textContent.split(' · ')[0]).join(' · ')+' · '+sim.mode.toUpperCase();
  $('mode-help').textContent={
-  assist:'Отпусти стики для плавного выравнивания крена и тангажа.',
-  sport:'Самолёт выравнивается медленно. Помогай встречным отклонением.',
-  manual:'Крен и тангаж выравнивай самостоятельно.'
+  angle:'Стики задают крен и тангаж. Отпусти их для выравнивания.',
+  acro:'Стики задают скорость вращения. Отпусти их для остановки вращения без выравнивания.'
  }[sim.mode];
  if(running)canvas.focus({preventScroll:true});
 }
@@ -67,7 +67,7 @@ try{render=createScene(canvas)}catch(err){
 function setup(){
  reset();updateMode();view='chase';$('camera').textContent=views[view];
  const title=id=>$(id).selectedOptions[0].textContent.split(' · ')[0];
- document.querySelector('.scene-foot span').textContent=title('place')+' · '+title('model');
+
  document.querySelector('.start h2').textContent=title('model');
  document.querySelector('.eyebrow').textContent=$('place').selectedOptions[0].textContent;
  document.querySelector('.start p:last-of-type').textContent='W — разгон, ↑ — поднять нос. '+(sim.place==='hall'?'Для зала выбери «Мяту». После взлёта снизь газ и начни разворот.':'Для поворота плавно накрени самолёт.');

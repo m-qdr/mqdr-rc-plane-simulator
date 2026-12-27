@@ -13,7 +13,7 @@
   const buildings=[];
   for(const side of [-1,1]) for(let row=0;row<4;row++) for(let i=-6;i<=6;i++)
     buildings.push({x:side*(42+row*48),z:i*46,w:22+4*(i*i%3),d:24,h:12+(i*i*13+row*17+side*7)%58});
-  const initial=(place='field',model='breeze',mode='assist')=>({
+  const initial=(place='field',model='breeze',mode='angle')=>({
     place,model,mode,x:0,y:.9,z:place==='hall'?-49:-85,heading:0,bank:0,pitch:0,
     speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,turn:0,vy:0,spin:0,stall:false
   });
@@ -32,28 +32,35 @@
     follow('throttle',clamp(finite(c.throttle),0,1),4);
     s.spin=(s.spin+s.throttle*dt*105)%(2*Math.PI);
     const authority=clamp(s.speed/m.stall,0,1);
-    // Angular damping stays physical. Only the restoring torque is optional.
-    const level=s.mode==='manual'?0:s.mode==='sport'?.28:1;
-    follow('rollRate',s.ground?0:stick('roll')*2*m.agility*authority-s.bank*.85*level,6);
-    follow('pitchRate',stick('pitch')*1.35*m.agility*authority-s.pitch*2.2*level-(s.stall?.45:0),5);
-    s.bank=clamp(s.bank+s.rollRate*dt,-1.25,1.25);
-    s.pitch=clamp(s.pitch+s.pitchRate*dt,s.ground?0:-.7,s.ground?.24:.65);
-    const drag=.009*s.speed*s.speed+.32+(s.ground?.55:Math.abs(s.bank)*.55);
+    const acro=s.mode==='acro',roll=stick('roll'),pitch=stick('pitch');
+    const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+    // ANGLE closes the loop on attitude. ACRO tracks commanded rates.
+    const gain=m.agility*authority;
+    const rollCmd=acro?roll*4*gain:wrap(roll*1.05-s.bank)*3*gain;
+    const pitchCmd=acro?pitch*2.7*gain:wrap(pitch*.62-s.pitch)*3*gain;
+    follow('rollRate',s.ground?0:rollCmd,12);
+    follow('pitchRate',pitchCmd-(s.stall?.45:0),12);
+    s.bank=wrap(s.bank+s.rollRate*dt);
+    s.pitch=wrap(s.pitch+s.pitchRate*dt);
+    if(s.ground)s.pitch=clamp(s.pitch,0,.24);
+    const upright=Math.cos(s.bank)*Math.cos(s.pitch);
+    const drag=.009*s.speed*s.speed+.32+(s.ground?.55:Math.abs(Math.sin(s.bank))*.55);
     s.speed=clamp(s.speed+dt*(m.thrust*s.throttle-drag-(s.ground?0:7*Math.sin(s.pitch))),0,45);
-    follow('turn',stick('yaw')*.85*authority+9.81*Math.tan(s.bank)/Math.max(m.stall,s.speed),5);
+    follow('turn',stick('yaw')*.85*authority+9.81*Math.sin(s.bank)/Math.max(.5,Math.abs(Math.cos(s.bank)))/Math.max(m.stall,s.speed),5);
     s.heading+=s.turn*dt;
-    s.x+=Math.sin(s.heading)*s.speed*dt;
-    s.z+=Math.cos(s.heading)*s.speed*dt;
+    const travel=s.speed*Math.cos(s.pitch)*dt;
+    s.x+=Math.sin(s.heading)*travel;
+    s.z+=Math.cos(s.heading)*travel;
     if(s.ground&&s.speed>m.stall*1.17&&s.pitch>.075&&s.speed*Math.sin(s.pitch)>.45)s.ground=false;
     if(!s.ground){
-      const lift=(s.speed/m.stall)**2*Math.cos(s.bank);
+      const lift=(s.speed/m.stall)**2;
       s.stall=lift<1;
-      const sink=.45+4*Math.max(0,1-lift)+1.4*(1-Math.cos(s.bank));
+      const sink=.45+4*Math.max(0,1-lift)+3*(1-upright);
       follow('vy',s.speed*Math.sin(s.pitch)*Math.min(1,lift)-sink,3);
       s.y+=s.vy*dt;
       if(s.y<=.9&&s.vy<=0){
         s.y=.9;
-        if(s.vy < -2.6||Math.abs(s.bank)>.45||s.pitch<-.3)s.crashed=true;
+        if(s.vy < -2.6||Math.abs(s.bank)>.45||s.pitch<-.3||s.pitch>.48)s.crashed=true;
         else Object.assign(s,{ground:true,vy:0,pitch:0,bank:0,rollRate:0,stall:false});
       }
     }

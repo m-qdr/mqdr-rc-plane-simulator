@@ -203,9 +203,9 @@ function createScene(canvas){
    data=decals;markCount=upload(markings,gl.STATIC_DRAW);decals=[];
   }
   const axes=basis(s.heading,s.pitch,s.bank);
-  let cam=fpv?axes:basis(s.heading,s.pitch*.46-.18,s.bank*.12);
+  let cam=fpv?axes:basis(s.heading,Math.sin(s.pitch)*.46-.18,Math.sin(s.bank)*.12);
   const back=fpv?0:Math.min(11,7.3+Math.max(0,canvas.height/canvas.width-1)*4);
-  const eye=[s.x-back*Math.sin(s.heading),s.y+(fpv?.52:2.65-s.pitch*3),s.z-back*Math.cos(s.heading)];
+  const eye=[s.x-back*Math.sin(s.heading),s.y+(fpv?.52:2.65-Math.sin(s.pitch)*1.55),s.z-back*Math.cos(s.heading)];
   if(place==='hall'){
    eye[0]=RCGame.clamp(eye[0],-37,37);eye[2]=RCGame.clamp(eye[2],-60,60);eye[1]=Math.min(22.5,eye[1]);
   }

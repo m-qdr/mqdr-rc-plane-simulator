@@ -59,9 +59,11 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
     assert.ok(report.every(r=>r[1]>50&&r[2]>1000&&!r[3]&&r[4]<.005*r[2]));
     const shadows=report.map(r=>r[1]);
     assert.ok(Math.min(...shadows)>.95*Math.max(...shadows));
-    for(const mode of ['sport','manual','assist']){
+    for(const mode of ['acro','angle']){
       await ev(`$('mode').value='${mode}';$('mode').dispatchEvent(new Event('change'))`);
       assert.equal(await ev('running && sim.mode'),mode);
+      assert.ok((await ev("document.querySelector('.scene-foot span').textContent")).endsWith(mode.toUpperCase()));
+      assert.ok((await ev("$('mode-help').textContent")).includes(mode==='acro'?'вращения':'выравнивания'));
     }
     await ev("$('camera').click()");
     assert.equal(await ev('view'),'fpv');
@@ -82,6 +84,21 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
     frames.add(pixels[2]);
     await ev("$('reset').click()");
   }
+  // Enter both modes from the actual selector with the same airborne state.
+  for(const mode of ['acro','angle']){
+    const bank=await ev(`(async()=>{
+      $('start').click();
+      Object.assign(sim,{ground:false,y:70,speed:18,bank:.75});
+      $('mode').value='${mode}';$('mode').dispatchEvent(new Event('change'));
+      for(let i=0;i<14;i++)await new Promise(requestAnimationFrame);
+      const result=sim.bank;
+      $('reset').click();
+      if(sim.mode!=='${mode}')throw Error('mode reset');
+      return result;
+    })()`);
+    assert.ok(mode==='acro'?Math.abs(bank-.75)<.001:bank<.7);
+  }
+  console.log('PASS Chrome: airborne ACRO holds bank, ANGLE levels, reset retains mode');
   assert.equal(frames.size,3);
   console.log('PASS Chrome: three distinct WebGL scenes and aircraft selections');
   await ev('document.getElementById("start").click()');assert.equal(await ev('document.getElementById("overlay").hidden'),true);
