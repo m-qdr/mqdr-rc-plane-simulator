@@ -1,1 +1,0 @@
-v0.19 оформлена на основе fe7ea33. Завершить проверку node tests.cjs, TMPDIR="$PWD" node browser-test.cjs --graphics-only --save-sheet, keyboard-test.cjs и browser-test.cjs, сборку Pages и проверку --wall-only через RC_ENTRY. Только headless file://. После успеха сохранить comparisons/v019-*.jpg и удалить PAUSE.md. Без push.
