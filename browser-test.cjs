@@ -17,6 +17,30 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   assert.equal(await ev('isSecureContext'),true);
   // Isolate from any real HID device the host exposes on first activation.
   await ev("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});pollDevices();$('controller').value='';$('controller').dispatchEvent(new Event('change'))");
+  if(process.argv.includes('--hangar-only')){
+   await ev("$('place').value='hall';$('model').value='glider';$('place').dispatchEvent(new Event('change'))");
+   await cdp('Page.reload');await wait(1100);
+   assert.ok(await ev("sim.place==='hall'&&sim.model==='glider'&&$('outside').hidden&&!sim.wind&&$('place').selectedOptions[0].textContent==='Ангар для планеров'"));
+   await ev("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});$('overlay').hidden=true;Object.assign(sim,{z:-43,y:6,heading:.22,bank:.13,ground:false})");
+   for(const quality of ['low','medium','high']){
+    await ev(`$('quality').value='${quality}';$('quality').dispatchEvent(new Event('change'))`);
+    const frames=new Set();
+    for(const camera of ['chase','fpv','los']){
+     await ev(`if(view!=='${camera}')$('camera').click()`);
+     assert.equal(await ev('view'),camera);
+     await ev("new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))");
+     const clip=await ev("(()=>{const {x,y,width,height}=canvas.getBoundingClientRect();return {x,y,width,height,scale:.78}})()");
+     const shot=await cdp('Page.captureScreenshot',{format:'jpeg',quality:90,clip});
+     assert.ok(shot.data.length>8000);frames.add(shot.data);
+     if(quality==='high'&&process.argv.includes('--save-hangar'))
+      fs.writeFileSync('comparisons/hangar-'+camera+'.jpg',Buffer.from(shot.data,'base64'));
+     assert.equal(await ev("canvas.getContext('webgl').getError()"),0);
+    }
+    assert.equal(frames.size,3);
+    console.log('PASS: hangar reload, Chase/FPV/LOS',quality);
+   }
+   assert.deepEqual(errors,[]);return;
+  }
   if(process.argv.includes('--weather-only')){
    if(process.env.RC_ENTRY){
     const urls=await ev("[...document.querySelectorAll('script[src],link[rel=stylesheet]')].map(el=>el.src||el.href)");
@@ -395,7 +419,8 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   await ev("$('reset').click()");
   console.log('PASS Chrome: graphics options survive reload');
   const frames=new Set();
-  for(const [place,model] of [['hall','moth'],['small','moth'],['city','dart'],['field','breeze']]){
+  for(const [place,model,quality='medium'] of [['hall','moth','low'],['hall','moth','high'],['hall','moth'],['small','moth'],['city','dart'],['field','breeze']]){
+    await ev(`$('quality').value="${quality}";$('quality').dispatchEvent(new Event('change'))`);
     await ev(`$('place').value="${place}";$('model').value="${model}";$('place').dispatchEvent(new Event('change'))`);
     assert.equal(await ev('sim.place+"/"+sim.model'),place+'/'+model);
     await ev("$('start').click()");
@@ -435,7 +460,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
       }
       return results;
     })()`);
-    console.log(place,'shadow samples',report.map(r=>r[1]).join(','),'peak reversal fraction',Math.max(...report.map(r=>r[4]/r[2])));
+    console.log(place,quality,'shadow samples',report.map(r=>r[1]).join(','),'peak reversal fraction',Math.max(...report.map(r=>r[4]/r[2])));
     assert.ok(report.at(-1)[0]>report[0][0]);
     assert.ok(report.every(r=>r[1]>50&&r[2]>1000&&!r[3]&&r[4]<.005*r[2]));
     const shadows=report.map(r=>r[1]);
@@ -500,7 +525,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
     assert.notDeepEqual(eyes[0][1],eyes.at(-1)[1]);
     await ev("$('camera').click()");
     assert.equal(await ev('view'),'chase');
-    frames.add(pixels[2]);
+    if(quality==='medium')frames.add(pixels[2]);
     await ev("$('reset').click()");
   }
   // Drive the real ACRO integrator at fixed time steps. Read the WebGL camera

@@ -147,11 +147,24 @@ for(const model of sizes){
   }
  }
 }
-for(const [axis,limit] of [['x',36],['z',59],['y',23]]){
- const a=Object.assign(g.initial('hall'),{ground:false,y:2,[axis]:limit});
- g.step(a,{},0);assert.ok(!a.crashed);
- a[axis]+=.01;g.step(a,{},0);assert.ok(a.crashed);
+for(const model of Object.keys(g.models)){
+ const k=g.scale(model);
+ for(const [axis,limit] of [['x',36-g.models[model].span/2],['z',59-1.81*k],['y',23-.87*k]]){
+  for(const sign of axis==='y'?[1]:[-1,1]){
+   const a=Object.assign(g.initial('hall',model),{ground:false,y:2,[axis]:sign*(limit-.005)});
+   g.step(a,{},0);assert.ok(!a.crashed);
+   a[axis]+=sign*.01;g.step(a,{},0);assert.ok(a.crashed);
+   assert.equal(a[axis],sign*limit);
+   for(let i=0;i<300&&!a.finished;i++){
+    g.step(a,{},.025);
+    assert.ok(Math.abs(a.x)<36&&Math.abs(a.z)<59&&a.y<23);
+   }
+   assert.ok(a.finished);
+  }
+ }
 }
+const verticalWing=Object.assign(g.initial('hall','glider'),{bank:Math.PI/2,ground:false,y:22.01});
+g.step(verticalWing,{},0);assert.ok(verticalWing.crashed&&verticalWing.y===22);
 const indoor=g.initial('small','moth');
 fly(indoor,{throttle:1,pitch:.5},210);
 assert.ok(!indoor.ground&&indoor.y>g.clearance('moth'));

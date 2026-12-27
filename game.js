@@ -28,15 +28,17 @@
   }
   const scale=model=>models[model].span/(2*models[model].half);
   const clearance=model=>.85*scale(model);
+  const gliderHall={x:36,z:59,height:23,start:-49,observer:[35.4,-58.6],eye:[35,1.67,-58.1]};
   const smallHall={x:8,z:14,height:7,start:-10.5,observer:[7.35,-13.3],eye:[7,1.67,-12.9]};
   // Project the aircraft's local bounding box onto the three room axes.
-  function confineSmall(s){
+  function confineRoom(s){
+    const room=s.place==='small'?smallHall:gliderHall;
     const {sin,cos,abs}=Math,h=s.heading,b=s.bank,p=s.pitch;
     const wing=models[s.model].span/2,k=scale(s.model);
     const extent=(r,u,f)=>wing*abs(r*cos(b)-u*sin(b))+k*(.87*abs(u*cos(b)+r*sin(b))+1.81*abs(f));
-    const x=smallHall.x-extent(cos(h),-sin(h)*sin(p),sin(h)*cos(p));
-    const z=smallHall.z-extent(-sin(h),-cos(h)*sin(p),cos(h)*cos(p));
-    const y=smallHall.height-extent(0,cos(p),sin(p));
+    const x=room.x-extent(cos(h),-sin(h)*sin(p),sin(h)*cos(p));
+    const z=room.z-extent(-sin(h),-cos(h)*sin(p),cos(h)*cos(p));
+    const y=room.height-extent(0,cos(p),sin(p));
     const hit=abs(s.x)>=x||abs(s.z)>=z||s.y>=y;
     s.x=clamp(s.x,-x,x);s.z=clamp(s.z,-z,z);s.y=Math.min(s.y,y);
     return hit;
@@ -90,12 +92,11 @@
   }
   const outdoors=place=>place==='field'||place==='city';
   const initial=(place='field',model='breeze',mode='angle')=>({
-    place,model,mode,x:0,y:clearance(model),battery:100,finished:false,z:place==='small'?smallHall.start:place==='hall'?-49:-85,heading:0,bank:0,pitch:0,
+    place,model,mode,x:0,y:clearance(model),battery:100,finished:false,z:place==='small'?smallHall.start:place==='hall'?gliderHall.start:-85,heading:0,bank:0,pitch:0,
     weather:"clear",wind:0,elapsed:0,surfaces:{roll:0,pitch:0,yaw:0},speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,yawRate:0,turn:0,vy:0,spin:0,stall:false
   });
   function collision(s){
-    if(s.place==='small')return confineSmall(s);
-    if(s.place==='hall')return Math.abs(s.x)>36||Math.abs(s.z)>59||s.y>23;
+    if(s.place==='small'||s.place==='hall')return confineRoom(s);
     return outsideHit(s);
   }
   function impact(s,obstacle){
@@ -120,12 +121,9 @@
     const damping=Math.exp(-(slide?4:.65)*dt);
     s.vx*=damping;s.vz*=damping;
     s.x+=s.vx*dt;s.z+=s.vz*dt;
-    if(s.place==='hall'){
-      s.x=clamp(s.x,-36,36);s.z=clamp(s.z,-59,59);
-    }
     s.speed=Math.hypot(s.vx,s.vz);
     s.bank+=s.rollRate*dt;s.pitch+=s.pitchRate*dt;
-    if(s.place==='small')confineSmall(s);
+    if(s.place==='small'||s.place==='hall')confineRoom(s);
     s.rollRate*=damping;s.pitchRate*=damping;
     if(slide){
       s.bank+=(.25-s.bank)*(1-Math.exp(-6*dt));
@@ -244,7 +242,7 @@
     if(!s.crashed&&(collision(s)||Math.hypot(s.x,s.z)>1500||s.y>350))impact(s,true);
     return s;
   }
-  const observerEye=place=>place==='small'?smallHall.eye:place==='hall'?[35.4,1.67,-58.35]:[12,1.75,-65];
-  const game={colors,ranges,validCopy,customize,outdoors,basis,trees,homes,hangars,lights,observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,smallHall};
+  const observerEye=place=>place==='small'?smallHall.eye:place==='hall'?gliderHall.eye:[12,1.75,-65];
+  const game={colors,ranges,validCopy,customize,outdoors,basis,trees,homes,hangars,lights,observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,smallHall,gliderHall};
   if(typeof module==='object')module.exports=game;else root.RCGame=game;
 })(globalThis);

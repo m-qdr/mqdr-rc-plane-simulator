@@ -51,7 +51,18 @@ function createScene(canvas){
  }
  vec3 surface(vec3 c,vec2 p,float dist){
    vec3 a=texture2D(grain,p*.23).rgb;
-   if(indoor>.5){
+   if(indoor>2.){
+     // Sealed concrete, soft bands of daylight and reflected roof strips.
+     vec2 q=abs(fract(p/6.)-.5);
+     float fade=1.-smoothstep(6.,31.,dist);
+     float joint=smoothstep(.493,.5,max(q.x,q.y));
+     float patch=texture2D(grain,p*.037).r;
+     float sun=abs(fract((p.y+.43*p.x)/10.)-.5);
+     float shaft=(1.-smoothstep(.26,.4,sun))*smoothstep(-26.,17.,p.x);
+     float glint=pow(max(0.,dot(normalize(ray),normalize(vec3(.34,-.15,1.)))),20.);
+     c*=.87+.19*patch+fade*(.12*(a.b-.5)-.19*joint);
+     c+=vec3(.31,.235,.145)*shaft+vec3(.14,.18,.21)*glint;
+   }else if(indoor>.5){
      vec2 tile=p*vec2(.39,4.);
      tile.x+=floor(tile.y)*.319;
      float board=texture2D(grain,(floor(tile)+.5)/256.).b;
@@ -97,7 +108,7 @@ function createScene(canvas){
    }
    vec3 c=tint;
    vec3 p=eye+ray;
-   if(layer==1.&&detail>0.)c=surface(c,p.xz,dist);
+   if(layer==1.&&(detail>0.||indoor>2.))c=surface(c,p.xz,dist);
    if(layer==2.){gl_FragColor=vec4(c,opacity);return;}
    #ifdef HAS_NORMALS
    if(layer==3.||layer==0.){
@@ -118,7 +129,11 @@ function createScene(canvas){
    if(layer==0.){
      float light=clamp(.56+p.y*.028,.54,1.);
      c*=mix(vec3(.75,.83,.98),vec3(1.1,1.035,.94),light);
-     if(indoor>.5){
+     if(indoor>2.){
+       c*=.89+.11*smoothstep(0.,5.,p.y);
+       if(c.b>.7&&c.g>.62)c+=vec3(.13,.16,.19);
+       c=mix(c,vec3(.65,.78,.85),.18*smoothstep(10.,125.,dist));
+     }else if(indoor>.5){
        if(c.b>.73&&c.b>c.r*1.04)c+=vec3(.09,.12,.14);
        c*=.82+.11*smoothstep(.0,3.,p.y);
      }else{
@@ -379,9 +394,68 @@ function createScene(canvas){
   mark(0,0,14,.06,white);
   courtRing(0,1.65,.065);
  }
+ function gliderHangar(){
+  const {x:X,z:Z,height:H}=RCGame.gliderHall;
+  const steel=0x213c50,blue=0x126379,amber=0xffae38,glass=0xbceaff;
+  // A continuous grid at the flight ceiling, with open trusses above it.
+  rect(0,H+3.4,0,2*X+2,2*Z+2,0x536d80);
+  for(let z=-55;z<=55;z+=10){
+   box(0,H,z,2*X,.27,.38,steel);
+   box(0,H+2.94,z,2*X,.22,.34,steel);
+   for(let i=0;i<18;i++){
+    const x=-X+i*4,y=H+(i%2?3:.17),v=H+(i%2?.17:3);
+    for(const a of [-1,1])face(0x446478,a>0?.78:1,
+     [x,y,z+a*.09],[x+4,v,z+a*.09],[x+4,v+.25,z+a*.09],[x,y+.25,z+a*.09]);
+   }
+   for(const x of [-24,-8,8,24]){
+    box(x,H,z+.42,5,.12,.32,0xfff3cb);
+    rect(x,H+3.28,z,3.7,9.45,glass);
+   }
+  }
+  for(let x=-30;x<=30;x+=6)box(x,H+.32,0,.14,.16,2*Z,steel);
+  for(const a of [-1,1]){
+   // Window bays and sliding gates are recessed behind their inner frames.
+   box(a*(X+.62),0,0,.3,H+3.5,2*Z+2,0x8195a3);
+   box(0,0,a*(Z+.64),2*X+1,H+3.5,.32,0x75909e);
+   box(a*(X+.15),0,0,.3,3,2*Z,blue);
+   box(a*(X+.15),3,0,.3,.33,2*Z,amber);
+   for(let z=-55;z<=55;z+=10){
+    box(a*(X+.19),3.33,z,.38,H-3.33,.62,steel);
+    if(z<55){
+     for(let j=0;j<3;j++)for(let k=0;k<2;k++)
+      box(a*(X+.34),8+5*k,z+1.98+j*3.02,.12,4.73,2.83,k?glass:0x89c9e2);
+     box(a*(X+.17),6.9,z+5,.28,.24,9.45,steel);
+     box(a*(X+.17),18.2,z+5,.28,.29,9.45,steel);
+    }
+   }
+   box(0,0,a*(Z+.37),48,17,.13,0x345469);
+   for(let i=-6;i<6;i++){
+    const x=i*4+2;
+    box(x,0,a*(Z+.21),3.88,16.8,.12,i%2?0x527383:0x628696);
+    for(const y of [6,10])box(x,y,a*(Z+.08),3.6,3.35,.1,glass);
+    box(x,1.8,a*(Z+.08),3.87,.46,.1,amber);
+   }
+   for(const x of [-24,0,24])box(x,0,a*(Z+.13),.48,17,.26,steel);
+   box(0,17,a*(Z+.14),49,.55,.28,steel);
+   for(const x of [-30,30]){
+    box(x,0,a*(Z+.22),10,14,.22,blue);
+    box(x,0,a*(Z+.05),2,3,.09,steel);
+    box(x,3.3,a*(Z+.05),2,.28,.09,amber);
+    // White swept-wing emblem on the teal panels.
+    for(const b of [-1,1])face(white,1,[x,7,a*Z],[x+b*4,10,a*Z],[x+b*1,9,a*Z],[x,9.4,a*Z]);
+   }
+   for(let i=-5;i<=5;i++)box(i*6,19,a*(Z+.21),5.45,3.1,.16,glass);
+   mark(a*29,0,13,118,0x356477);
+   mark(a*22.5,0,.32,118,amber);
+   mark(a*6,0,.18,104,white);
+   for(let z=-50;z<=50;z+=10)mark(a*29,z,12,.16,0xd3e1db);
+   for(let j=0;j<6;j++)mark(a*(1+j*.82),a*48,.42,4,white);
+  }
+  for(let z=-42;z<=42;z+=6)mark(0,z,.23,3,amber);
+ }
  function world(){
   const hall=place==='hall'||place==='small',city=place==='city';
-  rect(0,0,0,6200,6200,hall?0xe5ac70:city?0x789688:0x91b967);
+  rect(0,0,0,6200,6200,place==='hall'?0x82949e:hall?0xe5ac70:city?0x789688:0x91b967);
   skyEnd=6;
   if(!hall){
    // A faceted sky dome extends past the play area.
@@ -397,23 +471,14 @@ function createScene(canvas){
    skyEnd=data.length/6;
   }
   if(hall){
-   // Wall markings and mullions stay flush with the playing enclosure.
-   const small=place==='small',end=small?13.91:59.66;
-   for(const a of [-1,1]){
-    for(let j=-2;j<=2;j++){
-     const height=small?1.14:3.85;
-     box(j*(small?2.85:13),height,a*end,small?2.7:12.6,.075,.035,0xffb952);
-    }
-    if(small){
-     for(let j=-6;j<=6;j+=3)box(j,4.65,a*end,2.75,1.55,.04,0xcde9ed);
-     for(let j=-11;j<=11;j+=2)rect(0,6.968,j,15.98,.105,0x94acb1);
-    }else{
-     for(let j=-30;j<=30;j+=10)box(j,9,a*60.18,.16,10,.12,0x377582);
-    }
+   if(place==='small')for(const a of [-1,1]){
+    for(let j=-2;j<=2;j++)box(j*2.85,1.14,a*13.91,2.7,.075,.035,0xffb952);
+    for(let j=-6;j<=6;j+=3)box(j,4.65,a*13.91,2.75,1.55,.04,0xcde9ed);
+    for(let j=-11;j<=11;j+=2)rect(0,6.968,j,15.98,.105,0x94acb1);
    }
    observerStart=data.length/6;
    // Spectator stands just behind the LOS eye in the corner.
-   const [x,z]=place==='small'?RCGame.smallHall.observer:[35.8,-58.8];
+   const [x,z]=place==='small'?RCGame.smallHall.observer:RCGame.gliderHall.observer;
    for(const side of [-1,1]){
     box(x+side*.12,0,z,.16,.82,.21,ink);
     box(x+side*.26,.88,z,.14,.52,.19,0xe45b37);
@@ -424,28 +489,7 @@ function createScene(canvas){
    box(x,1.02,z+.22,.4,.21,.14,ink);
    observerEnd=data.length/6;
    if(place==='small')return compactCourt();
-   rect(0,24,0,76,122,0xaec5cd);
-   for(let z=-60;z<60;z+=4)mark(0,z,76,2,0xeab77d);
-   for(const a of [-1,1]){
-    box(a*38,0,0,1,24,122,0x457087);box(0,0,a*61,76,24,1,0x406179);
-    for(let i=-30;i<=30;i+=10)box(i,9,a*60.4,8,10,.3,0xe3fbff);
-    for(let z=-55;z<=55;z+=10){
-     box(a*37.4,8,z,.3,12,8,0xd4f3fc);
-     box(a*17,23,z,16,.4,1,white);
-     box(0,22.7,z+3,76,.6,.5,ink);
-    }
-    mark(a*21,0,.26,90,white);mark(0,a*45,42,.26,white);
-    mark(0,a*38,15,14,0x268e98);
-    box(0,0,a*60,75,4,.6,0xe96b44);
-   }
-   mark(0,0,42,.28,white);
-   for(const a of [-1,1]){
-    mark(0,a*51,28,.26,white);
-    mark(a*14,0,.26,102,white);
-    courtRing(a*39,5,.26);
-   }
-   courtRing(0,8,.32);
-   return;
+   return gliderHangar();
   }
   // Staggered ridges with irregular snow lines and sunlit rock faces.
   for(let i=0;i<58;i++){
@@ -570,7 +614,7 @@ function createScene(canvas){
   };
   limit(1,-1,-.09);
   if(place==='small'||place==='hall'){
-   const room=place==='small'?RCGame.smallHall:{x:37.25,z:59.7,height:22.7};
+   const room=place==='small'?RCGame.smallHall:RCGame.gliderHall;
    for(const sign of [-1,1]){
     limit(0,sign,room.x-.15);limit(2,sign,room.z-.15);
    }
@@ -747,11 +791,8 @@ function createScene(canvas){
   if(view!=='chase')follow=null;
   let {cam,eye}=view==='chase'?chase(s,dt,axes):
    {cam:axes,eye:[s.x,s.y+.55*RCGame.scale(s.model),s.z]};
-  if(fpv&&place==='hall'){
-   eye[0]=RCGame.clamp(eye[0],-37,37);eye[2]=RCGame.clamp(eye[2],-60,60);eye[1]=Math.min(22.5,eye[1]);
-  }
-  if(fpv&&place==='small'){
-   const {x,z,height}=RCGame.smallHall;
+  if(fpv&&(place==='small'||place==='hall')){
+   const {x,z,height}=place==='small'?RCGame.smallHall:RCGame.gliderHall;
    eye[0]=RCGame.clamp(eye[0],.15-x,x-.15);
    eye[2]=RCGame.clamp(eye[2],.15-z,z-.15);
    eye[1]=Math.min(height-.15,eye[1]);
