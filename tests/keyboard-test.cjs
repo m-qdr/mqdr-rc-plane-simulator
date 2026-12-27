@@ -17,7 +17,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
     window.padsForTest=[{id:'Mock USB',index:${phase?3:0},axes:[0,0,0,1]}];
     Object.defineProperty(navigator,'getGamepads',{value:()=>window.padsForTest});
   `});
-  await cdp('Page.navigate',{url:pathToFileURL(path.join(__dirname,'index.html')).href});
+  await cdp('Page.navigate',{url:pathToFileURL(path.resolve(process.env.RC_ENTRY||path.join(__dirname,'..','index.html'))).href});
   const el=selector=>'document.querySelector('+JSON.stringify(selector)+')';
   const read=(selector,prop='textContent')=>ev(el(selector)+'.'+prop);
   async function click(selector){

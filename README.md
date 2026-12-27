@@ -6,7 +6,7 @@
 
 ## Первый полёт
 
-Откройте `index.html` в Chrome с WebGL. Оставьте рядом `style.css`, `game.js`, `renderer.js`, `sound.js` и `app.js`. Сервер, интернет и установка зависимостей не нужны.
+Откройте `index.html` в Chrome с WebGL. Оставьте рядом папку `src/` с кодом и стилями. Готовая сборка также запускается из `dist/index.html`. Сервер, интернет и установка зависимостей не нужны.
 
 1. Выберите локацию, самолёт и режим ANGLE. Нажмите «Начать полёт».
 2. Удерживайте W для разгона и ↑ для подъёма носа. S уменьшает газ, ← и → управляют креном, A и D — рысканием. На телефоне включите «Экранные стики».
@@ -14,20 +14,38 @@
 
 Нажмите номер версии в шапке, чтобы прочитать обновления. Закройте окно кнопкой ✕ или Escape. Для возобновления полёта нажмите «Продолжить».
 
+## Структура и сборка
+
+- `index.html` — входная страница, работающая напрямую через `file://`.
+- `src/` — игровой код, WebGL, звук и оформление.
+- `assets/` — будущие графические и звуковые ресурсы (пока генерируются в коде).
+- `tests/` — автоматические и визуальные проверки.
+- `scripts/` — сборка и синхронизация истории обновлений.
+- `dist/` — минифицированный артефакт, не хранится в Git.
+
+```sh
+npm ci --ignore-scripts --no-bin-links --no-audit --no-fund
+npm run check
+npm run build
+npm run test:dist
+```
+
+Сборка использует закреплённый esbuild и lock-файл, минифицирует классические JS и CSS без обфускации и публикации тестов. При повторной сборке обновляются только известные файлы в `dist/`. На exFAT для npm нужен временный кэш на файловой системе с поддержкой жёстких ссылок, например `npm ci --cache /tmp/rcfield-npm-cache --ignore-scripts --no-bin-links --no-audit --no-fund`. Установка пакетов нужна только разработчикам. Обычный запуск исходной или готовой игры не требует npm.
+
 ## Проверки
 
 Нужны Node.js 24 и Chrome. На Mac запускайте браузерные проверки только в режиме `--headless=new` с отдельным временным профилем. Скрипты открывают локальные файлы без HTTP-сервера.
 
 ```sh
-node tests.cjs
+node tests/tests.cjs
 node scripts/sync-changelog.cjs
-TMPDIR="$PWD" node browser-test.cjs --releases-only
-TMPDIR="$PWD" node browser-test.cjs
-TMPDIR="$PWD" node keyboard-test.cjs
+TMPDIR="$PWD" node tests/browser-test.cjs --releases-only
+TMPDIR="$PWD" node tests/browser-test.cjs
+TMPDIR="$PWD" node tests/keyboard-test.cjs
 ```
 
 ## Как обновить историю
 
 Добавьте в начало [CHANGELOG.md](CHANGELOG.md) раздел второго уровня с номером версии и списком изменений. Выполните `node scripts/sync-changelog.cjs --write` и сохраните оба файла, включая обновлённый `index.html`. История встроена в страницу и открывается без сети.
 
-Команда `node scripts/build-pages.cjs _site` создаёт сборку в новой папке, проверяет соответствие истории и добавляет хэши содержимого к адресам CSS и скриптов. Проверить окно в сборке можно командой `RC_ENTRY=_site/index.html TMPDIR="$PWD" node browser-test.cjs --releases-only`.
+Команда `npm run build` создаёт или обновляет `dist/`, проверяет соответствие истории, минифицирует ресурсы и добавляет хэши итогового содержимого к адресам CSS и скриптов. Проверить окно в сборке можно командой `RC_ENTRY=dist/index.html TMPDIR="$PWD" node tests/browser-test.cjs --releases-only`.

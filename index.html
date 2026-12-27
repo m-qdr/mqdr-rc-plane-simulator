@@ -1,4 +1,4 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RC Field — Plane Simulator</title><link rel="stylesheet" href="style.css"></head>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RC Field — Plane Simulator</title><link rel="stylesheet" href="src/style.css"></head>
 <body><header><div class="brand"><div class="mark">✈</div><div><h1>RC FIELD</h1><p>Симулятор радиоуправляемого самолёта · <button id="version" type="button" aria-haspopup="dialog" aria-controls="releases" aria-describedby="release-title">v0.19.1</button> · <a id="github-link" href="https://github.com/m-qdr/mqdr-rc-plane-simulator" target="_blank" rel="noopener noreferrer">GitHub ↗</a></p></div></div><div class="top"><span id="connection" class="pill" role="status">Аппаратура не подключена</span><button id="camera" aria-live="polite" title="C · Chase → FPV → LOS">Chase · сзади</button><button id="reset">↻ Сброс</button></div></header>
 <main><section class="view" aria-label="Игровая сцена"><canvas id="scene" tabindex="-1" aria-label="Виртуальное поле и самолёт"></canvas><div id="sticks" hidden>
 <div id="left-stick" class="stick"><i></i><span>Газ · Рыскание</span></div>
@@ -83,4 +83,4 @@
 <!-- end releases -->
 </div>
 </dialog>
-<script src="game.js"></script><script src="renderer.js"></script><script src="sound.js"></script><script src="app.js"></script></body></html>
+<script src="src/game.js"></script><script src="src/renderer.js"></script><script src="src/sound.js"></script><script src="src/app.js"></script></body></html>

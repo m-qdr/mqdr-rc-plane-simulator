@@ -1,0 +1,19 @@
+{
+  "name": "rc-field",
+  "version": "0.19.1",
+  "private": true,
+  "scripts": {
+    "test": "node tests/tests.cjs",
+    "check": "node --check src/game.js && node --check src/renderer.js && node --check src/sound.js && node --check src/app.js && node scripts/sync-changelog.cjs && npm test",
+    "build": "node scripts/build-pages.cjs",
+    "test:browser": "node tests/browser-test.cjs",
+    "test:keyboard": "node tests/keyboard-test.cjs",
+    "test:dist": "node tests/tests.cjs dist/game.js && node tests/build-test.cjs"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

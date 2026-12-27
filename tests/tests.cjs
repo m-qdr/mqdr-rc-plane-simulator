@@ -1,4 +1,4 @@
-const assert=require('node:assert/strict'),g=require('./game.js');
+const assert=require('node:assert/strict'),g=require(process.argv[2]?require('node:path').resolve(process.argv[2]):'../src/game.js');
 let m=g.defaults();
 assert.equal(g.controls([],m).throttle,0);
 assert.equal(g.controls([.5,-.4,.2,-1],m).throttle,1);

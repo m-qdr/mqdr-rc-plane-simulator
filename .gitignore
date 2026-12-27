@@ -3,3 +3,9 @@
 
 # Local GitHub Pages package
 /_site/
+
+# Generated build/dependencies and isolated browser profiles
+/dist/
+/node_modules/
+/.npm-cache/
+/tests/rc-field-browser-*/
