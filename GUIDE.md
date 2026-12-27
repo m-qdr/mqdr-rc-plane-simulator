@@ -168,4 +168,4 @@ RadioMaster GX12 / TX15 Max с EdgeTX: подключить USB-кабелем, 
 
 В «Древнем Китае» после старта посмотрите влево. На хребте стоят 11 башен, соединённых дорожкой. Над ней есть свободное пространство, но башни и ворота сплошные. Игра учитывает склоны, дорожку, парапеты и отдельные зубцы. Расположение вымышленное.
 
-[Вид стены в Chase](comparisons/great-wall.jpg). Проверка — `TMPDIR="$PWD" node browser-test.cjs --wall-only`.
+[Вид стены в Chase](comparisons/great-wall.jpg), [бассейн](comparisons/great-wall-basin.jpg) и [северный каскад](comparisons/great-wall-north.jpg). Проверка — `TMPDIR="$PWD" node browser-test.cjs --wall-only`.

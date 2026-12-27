@@ -528,10 +528,10 @@ function createScene(canvas){
   }
   data=solids;
   const mist=[];
-  for(const {x,z,h,w,r} of RCGame.valley.falls){
+  for(const fall of RCGame.valley.falls){
+   const {x,z,w}=fall;
    // Bend over the ledge and fan out at the plunge pool.
-   const point=(u,t)=>[x+(u-.5)*w*(.78+.37*t),h*(1-t),
-    z+r*.54*Math.exp(-t*12)-t*1.25+.28*Math.sin(u*19+x),u,t];
+   const point=(u,t)=>RCGame.valley.cascadePoint(fall,u,t);
    const n=quality==='low'?7:16;
    for(let i=0;i<n;i++)for(let j=0;j<16;j++){
     const u=i/n,v=(i+1)/n,t=j/16,k=(j+1)/16;
