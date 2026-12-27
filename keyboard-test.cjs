@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const root=fs.mkdtempSync(path.join(__dirname,'rc-field-browser-'));
 const chrome=process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 async function session(phase){
-const child=spawn(chrome,[...process.env.RC_WINDOW?[]:['--headless=new'],'--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+root,'--window-size=1440,900','about:blank'],{stdio:'ignore'});
+const child=spawn(chrome,['--headless=new','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+root,'--window-size=1440,900','about:blank'],{stdio:'ignore'});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
  try{
   let port;for(let i=0;i<100;i++){try{port=fs.readFileSync(path.join(root,'DevToolsActivePort'),'utf8').split('\n')[0];break}catch{await wait(100)}}assert.ok(port,'Chrome started');
@@ -141,7 +141,6 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   await until('document.querySelector("#controller")?.value==="0"');
   await checkToggle(false);await click('#use-keys');await checkToggle(true);
   assert.equal(await read('#controller','value'),'');
-  if(process.env.RC_WINDOW){await cdp('Page.bringToFront');await wait(1000)}
   const dimensions="document.querySelector('#scene').width+'x'+document.querySelector('#scene').height";
   const original=await ev(dimensions);
   await ev(`window.fsLog=[];document.addEventListener('fullscreenchange',()=>fsLog.push(!!document.fullscreenElement))`);
@@ -158,17 +157,10 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   await until('!document.fullscreenElement&&document.activeElement.id==="scene"');
   await until(dimensions+'==='+JSON.stringify(original));
   await press('ArrowUp',true);await until(el(meter)+'.textContent==="100%"');await press('ArrowUp',false);
-  if(process.env.RC_WINDOW)await wait(1800);
   await click('#expand');await until("document.body.classList.contains('expanded')");
   await click('#expand');await until("!document.body.classList.contains('expanded')");
-  if(process.env.RC_WINDOW){
-   await wait(2200);await click('#expand');await until('!!document.fullscreenElement');
-   await wait(900);await ev('document.exitFullscreen()');
-   await until("!document.body.classList.contains('expanded')&&document.activeElement.id==='scene'");
-  }
   await click('#reset');
   console.log('PASS: camera, Escape, button exit, focus, dimensions. Native fullscreen transitions:',await ev('fsLog'));
-  if(process.env.RC_WINDOW){assert.ok(await ev('fsLog.includes(true)&&fsLog.includes(false)'));return}
   await start(false);
   await direction('ArrowUp',1);await direction('ArrowDown',-1);
   await click('#keyboard-invert');
@@ -244,6 +236,6 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
  try{
   await session(0);
   fs.rmSync(path.join(root,'DevToolsActivePort'),{force:true});
-  if(!process.env.RC_WINDOW)await session(1);
+  await session(1);
  }finally{fs.rmSync(root,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1});

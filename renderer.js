@@ -14,7 +14,7 @@ function createScene(canvas){
  attribute vec3 pos,color;
  uniform vec3 eye,right,up,forward;
  uniform vec2 scale;
- varying vec3 tint,ray;
+ varying highp vec3 tint,ray;
  void main(){
    vec3 v=pos-eye;ray=v;
    float z=dot(v,forward);
@@ -23,25 +23,115 @@ function createScene(canvas){
    if(length(pos.xz)>2000. && pos.y!=0.)tint=vec3(-1.,v.y/length(v),0.);
  }`);
  shader(gl.FRAGMENT_SHADER,`
- precision mediump float;
- varying vec3 tint,ray;
+ precision highp float;
+ varying highp vec3 tint,ray;
+ uniform sampler2D grain;
+ uniform vec3 eye;
+ uniform float layer,indoor,detail;
+ vec3 skyColor(vec3 v){
+   float sun=max(0.,dot(v,normalize(vec3(.42,.24,1.))));
+   vec3 base=mix(vec3(1.,.83,.63),vec3(.18,.56,.85),smoothstep(-.04,.36,v.y));
+   base=mix(base,vec3(.055,.21,.54),smoothstep(.22,.91,v.y));
+   vec2 uv=v.xz/(max(.02,v.y)+.055)*.112+vec2(.23,.34);
+   vec3 n=texture2D(grain,uv).rgb;
+   float billow=n.r*.79+n.g*.21;
+   float cover=smoothstep(.45,.566,billow)*smoothstep(.005,.14,v.y);
+   vec3 cloud=mix(vec3(.63,.71,.83),vec3(1.,.985,.934),smoothstep(.47,.66,billow+.065*n.b));
+   cloud+=vec3(.25,.16,.07)*smoothstep(.46,.51,billow)*(1.-smoothstep(.51,.56,billow));
+   base=mix(base,cloud,cover*.94);
+   return base+vec3(.37,.19,.048)*pow(sun,27.)+vec3(.6,.47,.29)*pow(sun,370.)+vec3(.7)*smoothstep(.9994,.9996,sun);
+ }
+ vec3 surface(vec3 c,vec2 p,float dist){
+   vec3 a=texture2D(grain,p*.23).rgb;
+   if(indoor>.5){
+     vec2 tile=p*vec2(.39,4.);
+     tile.x+=floor(tile.y)*.319;
+     float board=texture2D(grain,(floor(tile)+.5)/256.).b;
+     vec2 f=abs(fract(tile)-.5);
+     float seams=smoothstep(.454,.499,max(f.y,f.x*.93));
+     float wood=texture2D(grain,p*vec2(.12,2.9)).r;
+     c*=1.+(.17*(board-.5)+.24*(wood-.5)-.105*seams)*(1.-smoothstep(3.,19.,dist));
+     float window=abs(fract((p.y+p.x*.39)*(.25/indoor))-.5);
+     float beam=(1.-smoothstep(.24,.39,window))*(1.-smoothstep(.27,.33,abs(p.x)/(19.*indoor)));
+     c*=.86+.19*beam;
+     c+=vec3(.19,.16,.11)*pow(max(0.,dot(normalize(ray),normalize(vec3(-.32,-.19,1.)))),16.);
+   }else if(c.g>c.b*1.16&&c.g>c.r*.89){
+     float patch=texture2D(grain,p*.018).r;
+     c*=.76+.36*patch+.43*(a.g-.5)+.20*(a.b-.5);
+     c+=vec3(.04,.022,0.)*a.r;
+   }else{
+     float grit=texture2D(grain,p*1.3).b;
+     c*=.94+.22*(a.r-.5)+.28*(grit-.5)+.12*(a.b-.5);
+     c+=vec3(.15,.115,.08)*pow(max(0.,dot(normalize(ray),normalize(vec3(.42,-.22,1.)))),18.);
+   }
+   return c;
+ }
  void main(){
-   float d=1./gl_FragCoord.w;
+   vec3 v=normalize(ray);
+   float dist=1./gl_FragCoord.w;
    if(tint.r<0.){
-     vec3 dir=normalize(ray);
-     float sun=max(0.,dot(dir,normalize(vec3(.36,.27,1.))));
-     vec3 sky=mix(vec3(.99,.91,.77),vec3(.14,.53,.88),smoothstep(-.08,.48,dir.y));
-     sky+=vec3(.55,.28,.11)*pow(sun,32.)+vec3(.65)*smoothstep(.9988,.9992,sun);
-     gl_FragColor=vec4(sky,1.);
+     gl_FragColor=vec4(skyColor(v),1.);
      return;
    }
-   gl_FragColor=vec4(mix(tint,vec3(.85,.91,.92),smoothstep(50.,720.,d)),1.);
+   vec3 c=tint;
+   vec3 p=eye+ray;
+   if(layer==1.&&detail>0.)c=surface(c,p.xz,dist);
+   if(layer==2.){gl_FragColor=vec4(c,1.);return;}
+   if(layer==0.){
+     float light=clamp(.56+p.y*.028,.54,1.);
+     c*=mix(vec3(.75,.83,.98),vec3(1.1,1.035,.94),light);
+     if(indoor>.5){
+       if(c.b>.73&&c.b>c.r*1.04)c+=vec3(.09,.12,.14);
+       c*=.82+.11*smoothstep(.0,3.,p.y);
+     }else{
+       if(p.y<71.&&abs(p.x)<220.&&c.b>c.r*1.28&&c.b>c.g*1.08&&p.y>1.){
+         float reflection=texture2D(grain,vec2(p.x+p.z,p.y)*.025).r;
+         c+=vec3(.19,.22,.23)*smoothstep(.35,.7,reflection)*smoothstep(.0,18.,p.y);
+       }
+       c*=.81+.19*smoothstep(.0,2.2,p.y);
+     }
+   }
+   if(indoor<.5){
+     float mist=1.-exp(-max(0.,dist-10.)*.0025);
+     vec3 haze=mix(vec3(.61,.75,.87),vec3(1.,.83,.62),pow(max(0.,dot(v,normalize(vec3(.42,.24,1.)))),9.));
+     c=mix(c,haze,mist);
+   }
+   gl_FragColor=vec4(c,1.);
  }`);
  gl.linkProgram(program);
  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
  gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
  const uniform=k=>gl.getUniformLocation(program,k);
  const xyz=(k,v)=>gl.uniform3fv(uniform(k),v);
+ // Packed seamless cloud, grain and grit fields. Mipmaps filter distant detail.
+ function buildNoise(){
+  let seed=821;
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const size=256,bytes=new Uint8Array(size*size*4);
+  const fields=Array.from({length:7},(_,i)=>{
+   const n=4<<i,grid=Float32Array.from({length:n*n},random);
+   return (x,y)=>{
+    x*=n/size;y*=n/size;
+    const X=Math.floor(x),Y=Math.floor(y),u=x-X,v=y-Y;
+    const mix=(a,b,f)=>a+(b-a)*f*f*(3-2*f);
+    const row=j=>mix(grid[j*n+X],grid[j*n+(X+1)%n],u);
+    return mix(row(Y),row((Y+1)%n),v);
+   };
+  });
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+   const i=(y*size+x)*4;
+   const f=fields.map(fn=>fn(x,y));
+   bytes[i]=255*(.43*f[0]+.25*f[1]+.15*f[2]+.09*f[3]+.05*f[4]+.03*f[5]);
+   bytes[i+1]=255*(.5*f[3]+.3*f[4]+.2*f[5]);
+   bytes[i+2]=255*f[6];bytes[i+3]=255;
+  }
+  gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,size,size,0,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+ }
+ buildNoise();
+ const layer=uniform('layer');
  const terrain=gl.createBuffer(),craft=gl.createBuffer();
  let quality,shadows;
  let data=[],place,count,transform=(x,y,z)=>[x,y,z];
@@ -266,12 +356,20 @@ function createScene(canvas){
    for(let i=0;i<80;i++)mark(8*Math.cos(i*.07854),8*Math.sin(i*.07854),.7,.7,white);
    return;
   }
-  for(let i=0;i<52;i++){
-   const t=i*.121,x=465*Math.sin(t),z=465*Math.cos(t);
+  // Staggered ridges with irregular snow lines and sunlit rock faces.
+  for(let i=0;i<58;i++){
+   const t=i*2*Math.PI/58,x=510*Math.sin(t),z=510*Math.cos(t);
+   const peak=[x,59+65*(.5+.5*Math.sin(i*13.7)),z];
+   const base=j=>[x+98*Math.sin(j*Math.PI/4),0,z+99*Math.cos(j*Math.PI/4)];
+   const snow=j=>base(j).map((v,k)=>v+(peak[k]-v)*(.69+.1*Math.sin(i+j%8*5)));
    for(let j=0;j<8;j++){
-    const p=k=>[x+109*Math.sin(k*.7854),0,z+109*Math.cos(k*.7854)];
-    face(0x779da3,.8+.04*j,p(j),p(j+1),[x,54+43*Math.sin(i*7),z]);
+    const light=.79+.25*Math.cos(j*.785-.4);
+    face(0x46617c,light,base(j),base(j+1),snow(j+1),snow(j));
+    face(peak[1]>83?0xf0f4ee:0x547785,light,snow(j),snow(j+1),peak);
    }
+   const ridge=k=>[310*Math.sin(k),20+9*Math.sin(k*17)+7*Math.cos(k*11),310*Math.cos(k)];
+   const left=ridge(t),right=ridge(t+2*Math.PI/58);
+   face(0x32685d,.83+.13*Math.cos(t*7),left,right,[right[0],0,right[2]],[left[0],0,left[2]]);
   }
   if(city){
    road();
@@ -316,7 +414,7 @@ function createScene(canvas){
   for(const a of [-1,1]){
    mark(a*7,0,.18,220,white);
    if(city)for(let j=-6;j<=6;j++)for(let i=0;i<7;i++)mark(a*(.85+i*.96),j*46+16,.56,2.4,white);
-   for(let i=1;i<6;i++)mark(a*i,-75,.55,6,white);
+   if(!city)for(let i=1;i<6;i++)mark(a*i,-75,.55,6,white);
   }
  }
  function basis(h,p,b){
@@ -516,15 +614,21 @@ function createScene(canvas){
   gl.uniform2f(uniform('scale'),zoom*canvas.height/canvas.width,zoom);
   // First quad owns ground depth. Paint decals and shadow before any solids.
   const shadow=plane(s,axes),total=upload(craft,gl.DYNAMIC_DRAW);
+  gl.uniform1f(uniform('indoor'),place==='small'?1:place==='hall'?2.5:0);
+  gl.uniform1f(uniform('detail'),quality==='low'?0:1);
+  gl.uniform1f(layer,1);
   draw(terrain,6);
   gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
   draw(markings,markCount);
+  gl.uniform1f(layer,2);
   if(shadows)draw(craft,shadow);
+  gl.uniform1f(layer,0);
   gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
   if((place==='hall'||place==='small')&&view==='los'){
    draw(terrain,observerStart-6,6);
    draw(terrain,count-observerEnd,observerEnd);
   }else draw(terrain,count-6,6);
+  gl.uniform1f(layer,3);
   if(!fpv)draw(craft,total-shadow,shadow);
  };
 }
