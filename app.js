@@ -280,7 +280,7 @@ function setup(){
  controlHint();
 }
 function controlHint(){
- document.querySelector('.start p:last-of-type').textContent=touch.checked?'Слева добавь газ, затем плавно подними правый стик.':'W — разгон, '+(invertKeys.checked?'↓':'↑')+' — поднять нос. '+(sim.place==='small'?'Зал 28 × 16 м, потолок 7 м. Выбери «Мяту» и начинай поворот сразу после взлёта.':sim.place==='hall'?'Для зала выбери «Мяту». После взлёта снизь газ и начни разворот.':'Для поворота плавно накрени самолёт.');
+ document.querySelector('.start p:last-of-type').textContent=(touch.checked?'Слева добавь газ, затем плавно подними правый стик. ':'W — разгон, '+(invertKeys.checked?'↓':'↑')+' — поднять нос. ')+(sim.place==='small'?'Зал 28 × 16 м, потолок 7 м. Выбери «Мяту» или «Рубин» и начинай поворот сразу после взлёта.':sim.place==='hall'?'Для зала выбери «Мяту». После взлёта снизь газ и начни разворот.':'Для поворота плавно накрени самолёт.');
 }
 $('place').onchange=$('model').onchange=()=>{setup();save()};
 $('clear-settings').onclick=()=>{

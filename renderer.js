@@ -621,7 +621,7 @@ function createScene(canvas){
  function plane(s,axes){
   const glider=s.model==='glider';
   const ruby=s.model==='ruby',dart=s.model==='dart',moth=s.model==='moth';
-  const paint=glider?0x0977aa:ruby?0xff0925:dart?0xff5135:moth?0x24d4bc:0xffae19;
+  const paint=s.custom?.paint??parseInt(RCGame.colors[s.model].slice(1),16);
   const span=RCGame.models[s.model].half,k=RCGame.scale(s.model);
   transform=(x,y,z)=>[s.x+k*(x*axes.right[0]+z*axes.forward[0])-.21*s.y,0,s.z+k*(x*axes.right[2]+z*axes.forward[2])];
   rect(0,0,0,glider?.17:.34,3,0x303d48);
@@ -723,6 +723,20 @@ function createScene(canvas){
  }
  let tracker;
  return function render(s,view='chase',dt=0){
+  if(view==='preview'){
+   // Dedicated canvas. Draw just the flight mesh, framed by its wingspan.
+   quality='high';
+   const cam=basis(0,-.58,0),distance=RCGame.models[s.model].span*.83;
+   const eye=[s.x,s.y,s.z].map((n,i)=>n-distance*cam.forward[i]);
+   gl.viewport(0,0,canvas.width,canvas.height);
+   gl.clearColor(.12,.21,.26,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+   xyz('eye',eye);for(const k in cam)xyz(k,cam[k]);
+   gl.uniform2f(uniform('scale'),1.42*canvas.height/canvas.width,1.42);
+   gl.uniform1i(uniform('occlusion'),0);
+   const shadow=plane(s,basis(s.heading,0,0)),total=upload(craft,gl.DYNAMIC_DRAW);
+   gl.uniform1f(layer,3);draw(craft,total-shadow,shadow);
+   return;
+  }
   const fpv=view==='fpv';
   const detail=document.getElementById('quality').value,cast=document.getElementById('shadows').checked;
   if(place!==s.place||detail!==quality||cast!==shadows){

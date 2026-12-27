@@ -225,3 +225,21 @@ for(const place of ['field','city','hall','small']){
  assert.equal(drift(0),0);
  assert.equal(drift(1)>0&&drift(-1)<0,['field','city'].includes(place));
 }
+for(const base of Object.keys(g.models)){
+ const copy={base,name:'Тест',color:'#abcd01',weight:100,thrust:100,capacity:100,drain:100,agility:100};
+ const run=edits=>{
+  const s=g.initial('field',base);
+  s.custom=g.customize({...copy,...edits});
+  for(let i=0;i<22;i++)g.step(s,{throttle:1},.05);
+  return s;
+ };
+ const normal=run({});
+ assert.equal(normal.custom.paint,0xabcd01);
+ assert.equal(normal.custom.thrust,g.models[base].thrust);
+ assert.ok(run({weight:130}).speed<normal.speed&&run({thrust:135}).speed>normal.speed);
+ assert.ok(run({capacity:150}).battery>normal.battery&&run({drain:140}).battery<normal.battery);
+ assert.ok(run({agility:120}).custom.agility>normal.custom.agility);
+ for(const bad of [{base:'constructor'},{weight:-2},{capacity:0},{color:'red'},{name:''},{drain:'80'}])
+  assert.equal(g.customize({...copy,...bad}),null);
+}
+console.log('PASS: five immutable bases, custom traits, paint and invalid settings');

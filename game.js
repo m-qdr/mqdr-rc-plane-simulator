@@ -11,6 +11,21 @@
     ruby:{span:.48,half:2.18,stall:4.1,thrust:5.35,agility:1.28,drag:.017,climb:5.9,trim:.34},
     moth:{span:.4,half:2.45,stall:3.3, thrust:4.4, agility:.85, drag:.023, climb:5.5, trim:.45}
   };
+  const colors={glider:'#0977aa',ruby:'#ff0925',dart:'#ff5135',moth:'#24d4bc',breeze:'#ffae19'};
+  const ranges={weight:[75,130],thrust:[75,135],agility:[70,130],capacity:[50,175],drain:[60,150]};
+  function validCopy(c){
+    return !!c&&typeof c==='object'&&typeof c.base==='string'&&Object.hasOwn(models,c.base)&&
+      typeof c.name==='string'&&c.name===c.name.trim()&&c.name.length>0&&c.name.length<=28&&
+      typeof c.color==='string'&&/^#[a-f0-9]{6}$/i.test(c.color)&&
+      Object.entries(ranges).every(([key,[min,max]])=>Number.isInteger(c[key])&&c[key]>=min&&c[key]<=max);
+  }
+  function customize(c){
+    if(!validCopy(c))return null;
+    const original=models[c.base],response=100/c.weight;
+    return {...original,paint:parseInt(c.color.slice(1),16),response,
+      thrust:original.thrust*(c.thrust/100)*(.5+.5*response),
+      agility:original.agility*(c.agility/100),usage:c.drain/c.capacity};
+  }
   const scale=model=>models[model].span/(2*models[model].half);
   const clearance=model=>.85*scale(model);
   const smallHall={x:8,z:14,height:7,start:-10.5,observer:[7.35,-13.3],eye:[7,1.67,-12.9]};
@@ -159,13 +174,13 @@
       s.surfaces[axis]+=(target-s.surfaces[axis])*(1-Math.exp(-18*dt));
     }
     if(s.crashed)return tumble(s,dt);
-    const m=models[s.model],stick=k=>{
+    const m=s.custom??models[s.model],stick=k=>{
       const u=clamp(finite(c[k]),-1,1);
       return u*(.65+.35*u*u);
     };
     const follow=(key,target,k)=>s[key]+=(target-s[key])*(1-Math.exp(-dt*k));
     follow('throttle',clamp(finite(c.throttle),0,1),4);
-    s.battery=Math.max(0,s.battery-dt*(.016+.54*s.throttle**2));
+    s.battery=Math.max(0,s.battery-dt*(.016+.54*s.throttle**2)*(m.usage??1));
     const power=(.75+.25*s.battery/100)*Math.min(1,s.battery/15);
     if(!s.battery)s.throttle=0;
     s.spin=(s.spin+s.throttle*power*dt*105)%(2*Math.PI);
@@ -176,8 +191,9 @@
     const gain=m.agility*authority;
     const rollCmd=acro?roll*4*gain:wrap(roll*1.05-s.bank)*3*gain;
     const pitchCmd=acro?pitch*2.7*gain:wrap(pitch*.62-s.pitch)*3*gain;
-    follow('rollRate',s.ground?0:rollCmd,12);
-    follow('pitchRate',pitchCmd-(s.stall?.45:0),12);
+    const response=12*(m.response??1);
+    follow('rollRate',s.ground?0:rollCmd,response);
+    follow('pitchRate',pitchCmd-(s.stall?.45:0),response);
     const local=acro&&!s.ground;
     if(local){
       follow('yawRate',stick('yaw')*.85*authority,5);
@@ -229,6 +245,6 @@
     return s;
   }
   const observerEye=place=>place==='small'?smallHall.eye:place==='hall'?[35.4,1.67,-58.35]:[12,1.75,-65];
-  const game={outdoors,basis,trees,homes,hangars,lights,observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,smallHall};
+  const game={colors,ranges,validCopy,customize,outdoors,basis,trees,homes,hangars,lights,observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,smallHall};
   if(typeof module==='object')module.exports=game;else root.RCGame=game;
 })(globalThis);
