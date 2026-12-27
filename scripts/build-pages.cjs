@@ -1,6 +1,7 @@
 'use strict';
 // Deploy only game runtime assets, never the entire working tree.
 const fs = require('node:fs');
+const {createHash} = require('node:crypto');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 
@@ -21,7 +22,16 @@ for (const match of html.matchAll(/\b(?:src|href)\s*=\s*["']([^"']+)["']/gi)) {
   assert.ok(files.includes(url), 'Unexpected or non-relative runtime asset: ' + url);
 }
 fs.mkdirSync(out, { recursive: false });
-for (const name of files) fs.copyFileSync(path.join(root, name), path.join(out, name));
+// Preserve the offline paths. Give each changed Pages dependency a fresh cache key.
+let page = html;
+for (const name of files.slice(1)) {
+  const bytes = fs.readFileSync(path.join(root, name));
+  const revision = createHash('sha256').update(bytes).digest('hex').slice(0, 16);
+  fs.writeFileSync(path.join(out, name), bytes);
+  page = page.replaceAll('"'+name+'"', '"'+name+'?v='+revision+'"');
+  assert.ok(page.includes('"'+name+'?v='+revision+'"'), 'Missing revision for '+name);
+}
+fs.writeFileSync(path.join(out, 'index.html'), page);
 fs.writeFileSync(path.join(out, '.nojekyll'), '');
 // macOS on exFAT may create an AppleDouble companion for each copied asset.
 // This is a new generated directory; remove only known generated companions.

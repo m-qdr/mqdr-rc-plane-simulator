@@ -11,12 +11,71 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   let id=0,pending=new Map(),errors=[];ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(m.error):p.resolve(m.result)}if(m.method==='Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.text)});
   function cdp(method,params={}){return new Promise((resolve,reject)=>{let k=++id;pending.set(k,{resolve,reject});ws.send(JSON.stringify({id:k,method,params}))})}
   async function ev(expression){const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value}
-  await cdp('Runtime.enable');await cdp('Page.enable');await cdp('Page.navigate',{url:pathToFileURL(path.join(__dirname,'index.html')).href});
+  await cdp('Runtime.enable');await cdp('Page.enable');await cdp('Page.navigate',{url:pathToFileURL(path.resolve(process.env.RC_ENTRY||path.join(__dirname,'index.html'))).href});
   for(let i=0;i<40;i++){if(await ev('document.readyState==="complete" && !!window.RCGame'))break;await wait(100)}
   assert.equal(await ev('typeof navigator.getGamepads'),'function');
   assert.equal(await ev('isSecureContext'),true);
   // Isolate from any real HID device the host exposes on first activation.
   await ev("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});pollDevices();$('controller').value='';$('controller').dispatchEvent(new Event('change'))");
+  if(process.argv.includes('--weather-only')){
+   if(process.env.RC_ENTRY){
+    const urls=await ev("[...document.querySelectorAll('script[src],link[rel=stylesheet]')].map(el=>el.src||el.href)");
+    assert.equal(urls.length,5);
+    for(const url of urls){
+     const file=require('node:url').fileURLToPath(url);
+     const digest=require('node:crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+     assert.equal(new URL(url).search,'?v='+digest.slice(0,16));
+    }
+   }
+   // Read the composited page, including overlays, without calling render().
+   const select=async(id,value)=>ev(`(()=>{const el=$('${id}');el.value='${value}';el.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+   const settle=()=>ev('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))');
+   async function frame(){
+    await settle();
+    const clip=await ev(`(()=>{const r=canvas.getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:r.width,height:r.height,scale:.4}})()`);
+    const {data}=await cdp('Page.captureScreenshot',{format:'png',clip,captureBeyondViewport:true});
+    return ev(`(async()=>{
+      const img=new Image();img.src='data:image/png;base64,${data}';await img.decode();
+      const c=document.createElement('canvas');c.width=100;c.height=100;
+      const ctx=c.getContext('2d');ctx.drawImage(img,0,0,100,100);
+      return [[10,12,80,15],[5,29,90,24]].map(rect=>Array.from(ctx.getImageData(...rect).data));
+    })()`);
+   }
+   const diff=(a,b)=>a.map((row,i)=>+(row.reduce((sum,n,j)=>sum+Math.abs(n-b[i][j]),0)/row.length).toFixed(2));
+   for(const quality of ['low','medium','high']){
+    await select('quality',quality);
+    for(const place of ['field','city']){
+     await select('place',place);
+     await select('weather','clear');
+     const clear=await frame(),frames=[clear];
+     for(const sky of ['cloud','rain','fog']){
+      // Move through the real native select with Chrome keyboard input.
+      await ev("$('weather').focus({preventScroll:true})");
+      const letter={cloud:'о',rain:'д',fog:'т'}[sky];
+      await cdp('Input.dispatchKeyEvent',{type:'char',text:letter,key:letter});
+      await ev("$('weather').blur()");
+      const pixels=await frame(),delta=diff(clear,pixels);
+      console.log(quality,place,sky,'sky/horizon',delta);
+      assert.equal(await ev('sim.weather'),sky);
+      assert.ok(delta.every(d=>d>1),'visible weather did not change');
+      assert.ok(frames.every(f=>diff(f,pixels).some(d=>d>1)),'indistinguishable presets');
+      frames.push(pixels);
+     }
+    }
+   }
+   await cdp('Page.reload');await wait(1100);
+   assert.deepEqual(await ev("[$('weather').value,sim.weather,sim.place]"),['fog','fog','city']);
+   const fog=await frame();await select('weather','clear');assert.ok(diff(fog,await frame()).every(d=>d>1));
+   for(const hall of ['hall','small']){
+    await select('place',hall);const indoor=await frame();await select('weather','rain');
+    assert.ok(await ev("$('outside').hidden&&sim.weather==='clear'&&!sim.wind"));
+    assert.ok(diff(indoor,await frame()).every(d=>d<.5));
+    await select('weather','clear');
+   }
+   assert.deepEqual(errors,[]);
+   console.log('PASS: composited weather, all quality levels, reload and both halls');
+   return;
+  }
   await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
   await ev("$('touch-mode').click();$('start').click();canvas.scrollIntoView({block:'start'})");
