@@ -22,7 +22,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
     await ev("$('start').click()");
     await wait(350);
     const pixels=await ev(`(()=>{
-      render(sim,false);
+      render(sim,view);
       const gl=canvas.getContext('webgl'),bytes=new Uint8Array(4),samples=[];
       for(let x=1;x<16;x++)for(let y=1;y<12;y++){
         gl.readPixels(canvas.width*x/16,canvas.height*y/12,1,1,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
@@ -31,6 +31,54 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
       return [gl.getError(),new Set(samples).size,samples.join('|')];
     })()`);
     assert.equal(pixels[0],0);assert.ok(pixels[1]>7,place+' scene has detail');
+    // Sample consecutive real animation frames during a straight ground roll.
+    const report=await ev(`(async()=>{
+      const gl=canvas.getContext('webgl'),w=canvas.width,h=canvas.height;
+      const buf=new Uint8Array(w*h*4),results=[];
+      const older=new Uint8Array(w*h),prior=new Uint8Array(w*h);
+      sim.speed=5;keyboardThrottle=.35;
+      for(let i=0;i<12;i++){
+        await new Promise(requestAnimationFrame);
+        gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,buf);
+        let shadow=0,ground=0,flashes=0;
+        for(let y=0;y<h*.4;y+=2)for(let x=0;x<w;x+=2){
+          const j=4*(y*w+x);
+          if(buf[j]===48&&buf[j+1]===61&&buf[j+2]===72)shadow++;
+          if(buf[j]>0)ground++;
+          // Count abrupt bright-dark-bright reversals in the near ground.
+          const k=y*w+x;
+          if(i>1&&Math.abs(buf[j]-older[k])<4&&Math.abs(buf[j]-prior[k])>36)flashes++;
+          older[k]=prior[k];prior[k]=buf[j];
+        }
+        results.push([sim.z,shadow,ground,gl.getError(),flashes]);
+      }
+      return results;
+    })()`);
+    console.log(place,'shadow samples',report.map(r=>r[1]).join(','),'peak reversal fraction',Math.max(...report.map(r=>r[4]/r[2])));
+    assert.ok(report.at(-1)[0]>report[0][0]);
+    assert.ok(report.every(r=>r[1]>50&&r[2]>1000&&!r[3]&&r[4]<.005*r[2]));
+    const shadows=report.map(r=>r[1]);
+    assert.ok(Math.min(...shadows)>.95*Math.max(...shadows));
+    for(const mode of ['sport','manual','assist']){
+      await ev(`$('mode').value='${mode}';$('mode').dispatchEvent(new Event('change'))`);
+      assert.equal(await ev('running && sim.mode'),mode);
+    }
+    await ev("$('camera').click()");
+    assert.equal(await ev('view'),'fpv');
+    await ev("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyC'}))");
+    assert.equal(await ev('view'),'los');
+    const eyes=await ev(`(async()=>{
+      const gl=canvas.getContext('webgl'),p=gl.getParameter(gl.CURRENT_PROGRAM),out=[];
+      for(let i=0;i<6;i++){
+        await new Promise(requestAnimationFrame);
+        out.push(['eye','forward'].map(k=>Array.from(gl.getUniform(p,gl.getUniformLocation(p,k)))));
+      }
+      return out;
+    })()`);
+    assert.ok(eyes.every(r=>String(r[0])===String(eyes[0][0])));
+    assert.notDeepEqual(eyes[0][1],eyes.at(-1)[1]);
+    await ev("$('camera').click()");
+    assert.equal(await ev('view'),'chase');
     frames.add(pixels[2]);
     await ev("$('reset').click()");
   }

@@ -13,8 +13,8 @@
   const buildings=[];
   for(const side of [-1,1]) for(let row=0;row<4;row++) for(let i=-6;i<=6;i++)
     buildings.push({x:side*(42+row*48),z:i*46,w:22+4*(i*i%3),d:24,h:12+(i*i*13+row*17+side*7)%58});
-  const initial=(place='field',model='breeze')=>({
-    place,model,x:0,y:.9,z:place==='hall'?-49:-85,heading:0,bank:0,pitch:0,
+  const initial=(place='field',model='breeze',mode='assist')=>({
+    place,model,mode,x:0,y:.9,z:place==='hall'?-49:-85,heading:0,bank:0,pitch:0,
     speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,turn:0,vy:0,spin:0,stall:false
   });
   function collision(s){
@@ -32,9 +32,10 @@
     follow('throttle',clamp(finite(c.throttle),0,1),4);
     s.spin=(s.spin+s.throttle*dt*105)%(2*Math.PI);
     const authority=clamp(s.speed/m.stall,0,1);
-    // Damped rates with gentle self-levelling on neutral sticks.
-    follow('rollRate',s.ground?0:stick('roll')*2*m.agility*authority-s.bank*.85,6);
-    follow('pitchRate',stick('pitch')*1.35*m.agility*authority-s.pitch*2.2-(s.stall?.45:0),5);
+    // Angular damping stays physical. Only the restoring torque is optional.
+    const level=s.mode==='manual'?0:s.mode==='sport'?.28:1;
+    follow('rollRate',s.ground?0:stick('roll')*2*m.agility*authority-s.bank*.85*level,6);
+    follow('pitchRate',stick('pitch')*1.35*m.agility*authority-s.pitch*2.2*level-(s.stall?.45:0),5);
     s.bank=clamp(s.bank+s.rollRate*dt,-1.25,1.25);
     s.pitch=clamp(s.pitch+s.pitchRate*dt,s.ground?0:-.7,s.ground?.24:.65);
     const drag=.009*s.speed*s.speed+.32+(s.ground?.55:Math.abs(s.bank)*.55);

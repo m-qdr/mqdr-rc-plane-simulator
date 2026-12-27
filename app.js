@@ -1,7 +1,7 @@
 'use strict';
 const G=RCGame,$=id=>document.getElementById(id);
 const canvas=$('scene'),key=new Set();
-let sim=G.initial($('place').value,$('model').value),input=G.defaults(),padIndex=null,running=false,fpv=false,keyboardThrottle=0,last=0;
+let sim=G.initial($('place').value,$('model').value,$('mode').value),input=G.defaults(),padIndex=null,running=false,view="chase",keyboardThrottle=0,last=0;
 let stored;try{stored=JSON.parse(localStorage.getItem('rcfield-axes-v1'))}catch{}
 if(stored)for(const k of Object.keys(input)){let a=stored[k];if(a&&Number.isInteger(a.axis)&&a.axis>=0&&a.axis<32&&typeof a.invert==='boolean')input[k]=a}
 const names={roll:'Крен',pitch:'Тангаж',yaw:'Рыскание',throttle:'Газ'};
@@ -23,8 +23,23 @@ $('controller').onchange=e=>{padIndex=e.target.value===''?null:Number(e.target.v
 window.addEventListener('gamepadconnected',pollDevices);window.addEventListener('gamepaddisconnected',pollDevices);
 function pause(msg='Пауза'){running=false;$('overlay').hidden=false;$('start').textContent=sim.crashed?'Начать заново':'Продолжить';$('game-state').textContent=msg;$('pause').textContent='▶';key.clear()}
 function play(){if(sim.crashed)reset();running=true;last=0;$('overlay').hidden=true;$('pause').textContent='Ⅱ';$('game-state').textContent='В полёте';canvas.focus({preventScroll:true})}
-function reset(){sim=G.initial($('place').value,$('model').value);keyboardThrottle=0;pause('Готов к полёту');$('start').textContent='Начать полёт'}
-function camera(){fpv=!fpv;$('camera').textContent=fpv?'Вид: FPV':'Вид: сзади'}
+function reset(){sim=G.initial($('place').value,$('model').value,$('mode').value);keyboardThrottle=0;pause('Готов к полёту');$('start').textContent='Начать полёт'}
+const views={chase:'Chase · сзади',fpv:'FPV · из кабины',los:'LOS · с земли'};
+function camera(){
+ view={chase:'fpv',fpv:'los',los:'chase'}[view];
+ $('camera').textContent=views[view];
+ if(running)canvas.focus({preventScroll:true});
+}
+function updateMode(){
+ sim.mode=$('mode').value;
+ $('mode-help').textContent={
+  assist:'Отпусти стики для плавного выравнивания крена и тангажа.',
+  sport:'Самолёт выравнивается медленно. Помогай встречным отклонением.',
+  manual:'Крен и тангаж выравнивай самостоятельно.'
+ }[sim.mode];
+ if(running)canvas.focus({preventScroll:true});
+}
+$('mode').onchange=updateMode;
 $('start').onclick=play;$('reset').onclick=reset;$('camera').onclick=camera;$('pause').onclick=()=>running?pause():play();
 window.addEventListener('keydown',e=>{if(/INPUT|SELECT|BUTTON|TEXTAREA/.test(e.target.tagName))return;if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyC','KeyA','KeyD','KeyW','KeyS','KeyR'].includes(e.code)){e.preventDefault();if(!e.repeat&&e.code==='Space'){running?pause():play();return}if(!e.repeat&&e.code==='KeyC'){camera();return}if(!e.repeat&&e.code==='KeyR'){reset();return}key.add(e.code)}});
 window.addEventListener('keyup',e=>key.delete(e.code));window.addEventListener('blur',()=>{key.clear();if(running)pause()});
@@ -50,7 +65,7 @@ try{render=createScene(canvas)}catch(err){
  throw err;
 }
 function setup(){
- reset();fpv=false;$('camera').textContent='Вид: сзади';
+ reset();updateMode();view='chase';$('camera').textContent=views[view];
  const title=id=>$(id).selectedOptions[0].textContent.split(' · ')[0];
  document.querySelector('.scene-foot span').textContent=title('place')+' · '+title('model');
  document.querySelector('.start h2').textContent=title('model');
@@ -60,11 +75,11 @@ function setup(){
 $('place').onchange=$('model').onchange=setup;
 setup();
 let previous='';
-function draw(){
- const signature=[W,H,dpr,sim.place,sim.model,sim.x,sim.y,sim.z,sim.heading,sim.spin,fpv].join('/');
- if(previous!==signature||running)render(sim,fpv);
+function draw(dt){
+ const signature=[W,H,dpr,sim.place,sim.model,sim.x,sim.y,sim.z,sim.heading,sim.spin,view].join('/');
+ if(previous!==signature||running)render(sim,view,dt);
  previous=signature;
  if(running)$('game-state').textContent=sim.ground?'На земле':sim.stall?'Малая скорость':'В полёте';
 }
-function frame(t){let dt=last?Math.min(.05,(t-last)/1000):0;last=t;pollDevices();let c=getControls(dt);if(running){G.step(sim,c,dt);if(sim.crashed)pause('Полёт окончен')}monitor(c);draw();requestAnimationFrame(frame)}
+function frame(t){let dt=last?Math.min(.05,(t-last)/1000):0;last=t;pollDevices();let c=getControls(dt);if(running){G.step(sim,c,dt);if(sim.crashed)pause('Полёт окончен')}monitor(c);draw(dt);requestAnimationFrame(frame)}
 requestAnimationFrame(frame);

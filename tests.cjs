@@ -39,3 +39,13 @@ for(const [place,pos] of [['hall',{x:37}],['hall',{y:24,ground:false}],['city',{
  assert.equal(g.step(a,{throttle:1},.05).speed,0);
 }
 console.log('PASS: all aircraft, throttle lag, stall, landing, hall and city collisions');
+
+const angles=['assist','sport','manual'].map(mode=>{
+ const a=Object.assign(g.initial('field','breeze',mode),{ground:false,y:40,speed:15,bank:.6,pitch:.2});
+ for(let i=0;i<60;i++)g.step(a,{throttle:.6},1/60);
+ return a;
+});
+for(const k of ['bank','pitch'])assert.ok(angles[0][k]<angles[1][k]&&angles[1][k]<angles[2][k]);
+assert.equal(angles[2].bank,.6);
+assert.equal(angles[2].pitch,.2);
+console.log('PASS: neutral-stick assistance levels');

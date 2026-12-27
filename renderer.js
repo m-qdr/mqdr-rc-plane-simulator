@@ -45,13 +45,13 @@ function createScene(canvas){
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),usage);
   const n=data.length/6;data=[];return n;
  }
- function draw(buffer,n){
+ function draw(buffer,n,start=0){
   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
   ['pos','color'].forEach((key,i)=>{
    const a=gl.getAttribLocation(program,key);
    gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,24,i*12);
   });
-  gl.drawArrays(gl.TRIANGLES,0,n);
+  gl.drawArrays(gl.TRIANGLES,start,n);
  }
  function face(col,light,...points){
   const c=[16,8,0].map(n=>((col>>n)&255)*light/255);
@@ -71,6 +71,13 @@ function createScene(canvas){
   }
  }
  const white=0xfff9df,ink=0x203447;
+ // Ground decoration is painted in submission order on the same plane.
+ const markings=gl.createBuffer();
+ let decals=[],markCount;
+ function mark(x,z,w,d,color){
+  const solids=data;
+  data=decals;rect(x,0,z,w,d,color);data=solids;
+ }
  function world(){
   const hall=place==='hall',city=place==='city';
   rect(0,0,0,6200,6200,hall?0xe5ac70:city?0x789688:0x91b967);
@@ -83,7 +90,7 @@ function createScene(canvas){
   }
   if(hall){
    rect(0,24,0,76,122,0xaec5cd);
-   for(let z=-60;z<60;z+=4)rect(0,.003,z,76,2,0xeab77d);
+   for(let z=-60;z<60;z+=4)mark(0,z,76,2,0xeab77d);
    for(const a of [-1,1]){
     box(a*38,0,0,1,24,122,0x457087);box(0,0,a*61,76,24,1,0x406179);
     for(let i=-30;i<=30;i+=10)box(i,9,a*60.4,8,10,.3,0xe3fbff);
@@ -92,20 +99,20 @@ function createScene(canvas){
      box(a*17,23,z,16,.4,1,white);
      box(0,22.7,z+3,76,.6,.5,ink);
     }
-    rect(a*21,.018,0,.26,90,white);rect(0,.018,a*45,42,.26,white);
-    rect(0,.012,a*38,15,14,0x268e98);
+    mark(a*21,0,.26,90,white);mark(0,a*45,42,.26,white);
+    mark(0,a*38,15,14,0x268e98);
     box(0,0,a*60,75,4,.6,0xe96b44);
    }
-   rect(0,.02,0,42,.28,white);
+   mark(0,0,42,.28,white);
    for(const a of [-1,1]){
-    rect(0,.025,a*51,28,.26,white);
-    rect(a*14,.025,0,.26,102,white);
+    mark(0,a*51,28,.26,white);
+    mark(a*14,0,.26,102,white);
     for(let i=0;i<96;i++){
      const angle=i*Math.PI/48;
-     rect(5*Math.cos(angle),.026,a*39+5*Math.sin(angle),.39,.39,white);
+     mark(5*Math.cos(angle),a*39+5*Math.sin(angle),.39,.39,white);
     }
    }
-   for(let i=0;i<80;i++)rect(8*Math.cos(i*.07854),.021,8*Math.sin(i*.07854),.7,.7,white);
+   for(let i=0;i<80;i++)mark(8*Math.cos(i*.07854),8*Math.sin(i*.07854),.7,.7,white);
    return;
   }
   for(let i=0;i<52;i++){
@@ -116,7 +123,7 @@ function createScene(canvas){
    }
   }
   if(city){
-   for(let i=-6;i<=6;i++)rect(0,.01,i*46+23,460,13,0x445462);
+   for(let i=-6;i<=6;i++)mark(0,i*46+23,460,13,0x445462);
    for(const b of RCGame.buildings){
     const {x,z,w,d,h}=b;
     box(x,0,z,w,h,d,[0x76acbf,0xe0aa84,0x8296ae,0xcacccd][h%4]);
@@ -126,7 +133,7 @@ function createScene(canvas){
     for(let dz=-9;dz<=9;dz+=4)box(x,0,z+dz,w+.24,h,.55,0xb7cdd0);
    }
   }else{
-   for(let i=-20;i<=20;i++)rect(i*27,.006,0,13,800,0x99bf70);
+   for(let i=-20;i<=20;i++)mark(i*27,0,13,800,0x99bf70);
    for(let i=0;i<350;i++){
     const x=(i%2?1:-1)*(26+(i*83%220)),z=i*157%505-252;
     box(x,0,z,.6,3,.6,0x755b49);
@@ -134,16 +141,16 @@ function createScene(canvas){
      const p=k=>[x+3*Math.sin(k*.8976),2,z+3*Math.cos(k*.8976)];
      face(0x38765b,.65+j*.083,p(j),p(j+1),[x,7+i%6,z]);
     }
-    rect(x-2,.02,z,6,3,0x659556);
+    mark(x-2,z,6,3,0x659556);
    }
    for(let i=0;i<4;i++)box(-30,0,-55+i*23,17,6,18,0xd9dfd9);
   }
-  rect(0,.025,0,16,city?590:225,0x495766);
-  for(let z=city?-280:-100;z<= (city?280:100);z+=10)rect(0,.04,z,.32,5,white);
+  mark(0,0,16,city?590:225,0x495766);
+  for(let z=city?-280:-100;z<= (city?280:100);z+=10)mark(0,z,.32,5,white);
   for(const a of [-1,1]){
-   rect(a*7,.04,0,.18,220,white);
+   mark(a*7,0,.18,220,white);
    for(let z=-100;z<=100;z+=20)box(a*9,0,z,.4,.55,.4,0xff963c);
-   for(let i=1;i<6;i++)rect(a*i,.04,-75,.55,6,white);
+   for(let i=1;i<6;i++)mark(a*i,-75,.55,6,white);
   }
  }
  function basis(h,p,b){
@@ -155,10 +162,11 @@ function createScene(canvas){
   const dart=s.model==='dart',moth=s.model==='moth';
   const paint=dart?0xff5135:moth?0x24d4bc:0xffae19;
   const span=dart?1.95:moth?2.45:2.75;
-  transform=(x,y,z)=>[s.x+x*axes.right[0]+z*axes.forward[0]-.21*s.y,.061,s.z+x*axes.right[2]+z*axes.forward[2]];
+  transform=(x,y,z)=>[s.x+x*axes.right[0]+z*axes.forward[0]-.21*s.y,0,s.z+x*axes.right[2]+z*axes.forward[2]];
   rect(0,0,0,.34,3,0x303d48);
   rect(0,0,-1.38,1.8,.32,0x303d48);
   for(const a of [-1,1])face(0x303d48,1,[0,0,.7],[a*span,0,dart?-.15:.51],[a*span,0,dart?-.68:0],[0,0,-.36]);
+  const shadowCount=data.length/6;
   transform=(x,y,z)=>[s.x,s.y,s.z].map((v,i)=>v+x*axes.right[i]+y*axes.up[i]+z*axes.forward[i]);
   // Tapered hull with a raised glass canopy.
   for(const a of [-1,1]){
@@ -186,21 +194,45 @@ function createScene(canvas){
   const blade=(r,k)=>[r*Math.sin(s.spin)+k*Math.cos(s.spin),r*Math.cos(s.spin)-k*Math.sin(s.spin),1.35];
   face(ink,1,blade(-.76,-.045),blade(.76,-.045),blade(.76,.045),blade(-.76,.045));
   transform=(x,y,z)=>[x,y,z];
+  return shadowCount;
  }
- return function render(s,fpv){
-  if(place!==s.place){place=s.place;world();count=upload(terrain,gl.STATIC_DRAW)}
+ let tracker;
+ return function render(s,view='chase',dt=0){
+  const fpv=view==='fpv';
+  if(place!==s.place){place=s.place;world();count=upload(terrain,gl.STATIC_DRAW);
+   data=decals;markCount=upload(markings,gl.STATIC_DRAW);decals=[];
+  }
   const axes=basis(s.heading,s.pitch,s.bank);
-  const cam=fpv?axes:basis(s.heading,s.pitch*.46-.18,s.bank*.12);
+  let cam=fpv?axes:basis(s.heading,s.pitch*.46-.18,s.bank*.12);
   const back=fpv?0:Math.min(11,7.3+Math.max(0,canvas.height/canvas.width-1)*4);
   const eye=[s.x-back*Math.sin(s.heading),s.y+(fpv?.52:2.65-s.pitch*3),s.z-back*Math.cos(s.heading)];
   if(place==='hall'){
    eye[0]=RCGame.clamp(eye[0],-37,37);eye[2]=RCGame.clamp(eye[2],-60,60);eye[1]=Math.min(22.5,eye[1]);
   }
+  let zoom=1.55;
+  if(view==='los'){
+   eye.splice(0,3,12,1.75,place==='hall'?-35:-65);
+   const dx=s.x-eye[0],dy=s.y-eye[1],dz=s.z-eye[2];
+   const yaw=Math.atan2(dx,dz),pitch=Math.atan2(dy,Math.hypot(dx,dz));
+   if(tracker?.target!==s)tracker={target:s,yaw,pitch};
+   const k=1-Math.exp(-12*dt),delta=yaw-tracker.yaw;
+   tracker.yaw+=k*Math.atan2(Math.sin(delta),Math.cos(delta));
+   tracker.pitch+=k*(pitch-tracker.pitch);
+   cam=basis(tracker.yaw,tracker.pitch,0);
+   zoom=RCGame.clamp(Math.hypot(dx,dy,dz)*.115,1.55,6);
+  }else tracker=null;
   gl.viewport(0,0,canvas.width,canvas.height);
   gl.clearColor(.44,.77,.94,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   xyz('eye',eye);for(const k in cam)xyz(k,cam[k]);
-  gl.uniform2f(uniform('scale'),1.55*canvas.height/canvas.width,1.55);
-  draw(terrain,count);
-  if(!fpv){plane(s,axes);draw(craft,upload(craft,gl.DYNAMIC_DRAW))}
+  gl.uniform2f(uniform('scale'),zoom*canvas.height/canvas.width,zoom);
+  // First quad owns ground depth. Paint decals and shadow before any solids.
+  const shadow=plane(s,axes),total=upload(craft,gl.DYNAMIC_DRAW);
+  draw(terrain,6);
+  gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
+  draw(markings,markCount);
+  draw(craft,shadow);
+  gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
+  draw(terrain,count-6,6);
+  if(!fpv)draw(craft,total-shadow,shadow);
  };
 }
