@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict'),g=require('./game.js');
+let m=g.defaults();
+assert.equal(g.controls([],m).throttle,0);
+assert.equal(g.controls([.5,-.4,.2,-1],m).throttle,1);
+assert.equal(g.controls([0,0,0,1],m).throttle,0);
+assert.equal(g.axis(.01),0);
+assert.equal(g.axis(3),1);
+assert.equal(g.axis(NaN),0);
+let s=g.initial();
+for(let i=0;i<600;i++)g.step(s,{throttle:1,pitch:.6},1/60);
+assert.ok(s.y>1&&!s.ground&&s.speed>8);
+let heading=s.heading;for(let i=0;i<60;i++)g.step(s,{throttle:.6,roll:.5},1/60);
+assert.ok(s.heading>heading);
+for(let i=0;i<20;i++)g.step(s,{throttle:Infinity,roll:NaN},.01);
+assert.ok(Object.values(s).filter(v=>typeof v==='number').every(Number.isFinite));
+console.log('PASS: input, inversion, dead zone, missing axes, takeoff, turn, finite state');
