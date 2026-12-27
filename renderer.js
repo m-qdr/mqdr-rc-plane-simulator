@@ -204,6 +204,67 @@ function createScene(canvas){
   const forward=[S(h)*C(p),S(p),C(h)*C(p)],r=[C(h),0,-S(h)],u=[-S(h)*S(p),C(p),-C(h)*S(p)];
   return {forward,right:r.map((v,i)=>v*C(b)-u[i]*S(b)),up:u.map((v,i)=>v*C(b)+r[i]*S(b))};
  }
+ // Rotate the whole camera rig in the aircraft frame. No Euler interpolation
+ // or world-up cross product, even when the nose points straight up.
+ function chase(s,{forward,up,right}){
+  const back=Math.min(3.3,1.72+Math.max(0,canvas.height/canvas.width-1)*1.6);
+  const origin=[s.x,s.y,s.z];
+  const offset=forward.map((v,i)=>.61*up[i]-back*v);
+  const eye=origin.map((v,i)=>v+offset[i]);
+  const c=Math.cos(.18),sn=Math.sin(.18);
+  const cam={right,forward:forward.map((v,i)=>c*v-sn*up[i]),
+   up:up.map((v,i)=>c*v+sn*forward[i])};
+
+  // Ease the boom against nearby surfaces without delaying aircraft rotation.
+  const limit=(i,sign,boundary)=>{
+   const distance=boundary-sign*eye[i];
+   if(distance<.18)eye[i]=sign*(boundary-.18*Math.exp((distance-.18)/.18));
+  };
+  limit(1,-1,-.09);
+  if(place==='small'||place==='hall'){
+   const room=place==='small'?RCGame.smallHall:{x:37.25,z:59.7,height:22.7};
+   for(const sign of [-1,1]){
+    limit(0,sign,room.x-.15);limit(2,sign,room.z-.15);
+   }
+   limit(1,1,room.height-.15);
+  }
+  // Clip the segment to the first building face, including shallow roof passes.
+  function block(x,z,w,d,h){
+   const center=[x,h/2,z],half=[w/2+.26,h/2+.16,d/2+.26];
+   let enter=0,exit=1;
+   for(let i=0;i<3;i++){
+    const delta=eye[i]-origin[i],mid=center[i]-origin[i];
+    if(Math.abs(delta)<1e-8){if(Math.abs(mid)>half[i])return;continue}
+    const t=mid/delta,r=half[i]/Math.abs(delta);
+    enter=Math.max(enter,t-r);exit=Math.min(exit,t+r);
+    if(enter>exit)return;
+   }
+   if(enter>0)for(let i=0;i<3;i++)eye[i]=origin[i]+enter*(eye[i]-origin[i]);
+  }
+  if(place==='city')for(const {x,z,w,d,h} of RCGame.buildings){
+   if(Math.abs(x-s.x)>w/2+4||Math.abs(z-s.z)>d/2+4)continue;
+   block(x,z,w,d,h);block(x,z,w*.6,d*.6,h+2);
+  }
+  if(place==='field')for(let i=0;i<4;i++)block(-30,-55+i*23,17,18,6);
+
+  // Correct framing after obstruction by the shortest rotation between
+  // the ideal and constrained boom vectors, preserving the local roll.
+  const unit=a=>{const n=Math.hypot(...a);return a.map(v=>v/n)};
+  const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
+  const actual=eye.map((v,i)=>v-origin[i]);
+  // As the available space tends to zero, ease back to the model axes.
+  // The positive bias keeps the shortest rotation defined at contact.
+  const a=unit(offset),gap=Math.hypot(...actual);
+  const along=a.reduce((sum,v,i)=>sum+v*actual[i],0);
+  const bias=Math.max(.32*Math.max(0,1-gap/.65)**2,.04-along);
+  const b=unit(actual.map((v,i)=>v+bias*a[i])),axis=cross(a,b);
+  const denom=1+a.reduce((sum,v,i)=>sum+v*b[i],0);
+  for(const k of Object.keys(cam)){
+   const first=cross(axis,cam[k]),second=cross(axis,first);
+   cam[k]=cam[k].map((v,i)=>v+first[i]+second[i]/denom);
+  }
+  return {cam,eye};
+ }
  function plane(s,axes){
   const dart=s.model==='dart',moth=s.model==='moth';
   const paint=dart?0xff5135:moth?0x24d4bc:0xffae19;
@@ -249,13 +310,12 @@ function createScene(canvas){
    data=decals;markCount=upload(markings,gl.STATIC_DRAW);decals=[];
   }
   const axes=basis(s.heading,s.pitch,s.bank);
-  let cam=fpv?axes:basis(s.heading,Math.sin(s.pitch)*.46-.18,Math.sin(s.bank)*.12);
-  const back=fpv?0:Math.min(3.3,1.72+Math.max(0,canvas.height/canvas.width-1)*1.6);
-  const eye=[s.x-back*Math.sin(s.heading),s.y+(fpv?.55*RCGame.scale(s.model):.61-Math.sin(s.pitch)*.32),s.z-back*Math.cos(s.heading)];
-  if(place==='hall'){
+  let {cam,eye}=view==='chase'?chase(s,axes):
+   {cam:axes,eye:[s.x,s.y+.55*RCGame.scale(s.model),s.z]};
+  if(fpv&&place==='hall'){
    eye[0]=RCGame.clamp(eye[0],-37,37);eye[2]=RCGame.clamp(eye[2],-60,60);eye[1]=Math.min(22.5,eye[1]);
   }
-  if(place==='small'){
+  if(fpv&&place==='small'){
    const {x,z,height}=RCGame.smallHall;
    eye[0]=RCGame.clamp(eye[0],.15-x,x-.15);
    eye[2]=RCGame.clamp(eye[2],.15-z,z-.15);

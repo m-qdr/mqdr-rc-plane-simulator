@@ -170,6 +170,52 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
     frames.add(pixels[2]);
     await ev("$('reset').click()");
   }
+  // Drive the real ACRO integrator at fixed time steps. Read the WebGL camera
+  // after every rendered step, including both sides of the signed angle wrap.
+  for(const [control,angle] of [['pitch','pitch'],['roll','bank']]){
+    const run=await ev(`(async()=>{
+      const s=Object.assign(G.initial('field','breeze','acro'),{ground:false,y:90,speed:19});
+      const gl=canvas.getContext('webgl'),p=gl.getParameter(gl.CURRENT_PROGRAM);
+      const vec=k=>Array.from(gl.getUniform(p,gl.getUniformLocation(p,k)));
+      const samples=[];
+      for(let i=0;i<170;i++){
+        G.step(s,{throttle:.85,${control}:1},1/60);
+        render(s,'chase',1/60);
+        const eye=vec('eye'),origin=[s.x,s.y,s.z];
+        samples.push([s.${angle},vec('forward'),vec('up'),vec('right'),eye.map((v,j)=>v-origin[j])]);
+        if(i%12===0||Math.abs(s.${angle})>3)await new Promise(requestAnimationFrame);
+      }
+      return samples;
+    })()`);
+    const dot=(a,b)=>a.reduce((n,v,i)=>n+v*b[i],0);
+    const wrap=run.findIndex(r=>r[0]<0);
+    assert.ok(wrap>3&&run[wrap-1][0]>3&&run[wrap][0]<-3);
+    assert.ok(run.slice(wrap).some(r=>r[0]>0));
+    assert.ok(run[wrap][2][1]<-.97);
+    assert.ok(run[wrap][4][1]<-.45);
+    for(let i=1;i<run.length;i++){
+      const [,f,u,r,boom]=run[i];
+      assert.ok(Math.abs(dot(f,u))+Math.abs(dot(r,u))+Math.abs(dot(f,r))<.00001);
+      assert.ok(Math.abs(Math.hypot(...boom)-Math.hypot(1.72,.61))<.0001);
+      assert.ok(dot(boom,f)<-1.78);
+      for(let j=1;j<=3;j++)assert.ok(dot(run[i-1][j],run[i][j])>.995);
+    }
+    console.log('PASS Chrome: Chase',control,'up.y near wrap',run.slice(wrap-2,wrap+3).map(r=>r[2][1].toFixed(3)));
+  }
+  assert.ok(await ev(`(()=>{
+    const gl=canvas.getContext('webgl'),p=gl.getParameter(gl.CURRENT_PROGRAM);
+    const eye=()=>gl.getUniform(p,gl.getUniformLocation(p,'eye'));
+    const a=Object.assign(G.initial('small'),{x:7.2,y:.24,z:-13});
+    for(let i=0;i<36;i++){
+      a.pitch=i*Math.PI/18;a.bank=2*a.pitch;
+      render(a,'chase');
+      const [x,y,z]=eye();
+      if(!(y>.08&&y<7&&Math.abs(x)<8&&Math.abs(z)<14))return false;
+    }
+    const b=G.buildings[0],s=Object.assign(G.initial('city'),{x:b.x,y:4,z:b.z+b.d/2+1.2});
+    render(s,'chase');
+    return eye()[2]>b.z+b.d/2;
+  })()`));
   // Enter both modes from the actual selector with the same airborne state.
   for(const mode of ['acro','angle']){
     const bank=await ev(`(async()=>{
