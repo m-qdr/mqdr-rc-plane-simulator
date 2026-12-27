@@ -50,3 +50,22 @@ body.expanded{overflow:hidden}
 @media(max-width:550px){#sticks:not([hidden])~.charge{top:58px;bottom:auto;right:12px;transform:none}}
 #connection{max-width:min(85vw,310px);overflow:hidden;text-overflow:ellipsis}
 #pad-status{overflow-wrap:anywhere}
+
+#garage{width:100%;margin:6px 0 12px}
+#hangar{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:20px;width:min(760px,94vw);max-height:92dvh;overflow:auto}
+#hangar::backdrop{background:#081216c9}
+#hangar .panel-head{justify-content:space-between;margin-bottom:14px}
+.workbench{display:grid;grid-template-columns:1.12fr 1fr;gap:22px}
+.workbench>div,.livery label{min-width:0}
+#preview{position:static;display:block;width:100%;height:auto;border-radius:12px}
+#hangar label{display:block;margin:8px 0;color:var(--ink);font-size:14px}
+#hangar input{display:block;width:100%;accent-color:var(--accent);margin:4px 0}
+#nickname,#paint{background:var(--base);border:1px solid var(--line);border-radius:8px;padding:6px;color:inherit;height:42px;font-size:16px}
+#paint{cursor:pointer}
+#hangar output{float:right;color:var(--accent);font-variant-numeric:tabular-nums}
+.livery{display:grid;grid-template-columns:1fr 64px;gap:12px}
+#hangar .actions{display:flex;flex-wrap:wrap;gap:8px}
+#hangar .actions button{width:auto;margin:0}
+#remove-copy,#erase,#copy-error{color:#ffab99}
+#delete-name{overflow-wrap:anywhere}
+@media(max-width:650px){.workbench{grid-template-columns:1fr;gap:0}#hangar{padding:14px}}

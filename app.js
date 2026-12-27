@@ -43,8 +43,27 @@ function loadSettings(){
   device:typeof data.device==='string'&&data.device.trim()&&data.device.length<=512?data.device:null,
   muted:data.muted===true,level:Number.isInteger(data.level)&&data.level>=0&&data.level<=100?data.level:35};
 }
+// Keep the user's fleet independent of preference resets.
+const fleetKey='rcfield-fleet-v1',fleet=new Map();
+const storedFleet=readSetting(fleetKey);
+if(Array.isArray(storedFleet)){
+ for(const entry of storedFleet){
+  if(G.validCopy(entry)&&typeof entry.id==='string'&&/^copy-[a-z0-9-]{1,48}$/.test(entry.id))fleet.set(entry.id,entry);
+ }
+}
+function populateFleet(){
+ for(const opt of [...$('model').options])if(opt.value.startsWith('copy-'))opt.remove();
+ for(const c of fleet.values())$('model').add(new Option(c.name+' · копия',c.id));
+}
+function selectedPlane(){
+ const id=$('model').value,c=fleet.get(id);
+ const plane=G.initial($('place').value,c?.base??id,$('mode').value);
+ if(c)plane.custom=G.customize(c);
+ return plane;
+}
+populateFleet();
 const preferences=loadSettings();
-let sim=G.initial($('place').value,$('model').value,$('mode').value),input=preferences.axes,
+let sim=selectedPlane(),input=preferences.axes,
  padIndex=null,running=false,view=preferences.view,keyboardThrottle=0,last=0;
 const touch=$('touch-mode'),sticks=$('sticks');
 const virtual={throttle:0,yaw:0,roll:0,pitch:0};
@@ -191,7 +210,7 @@ $('weather').onchange=$('wind').onchange=()=>{
  atmosphere();save();
  if(running)canvas.focus({preventScroll:true});
 };
-function reset(){sim=G.initial($('place').value,$('model').value,$('mode').value);atmosphere();keyboardThrottle=0;pause('Готов к полёту');$('start').textContent='Начать полёт'}
+function reset(){sim=selectedPlane();atmosphere();keyboardThrottle=0;pause('Готов к полёту');$('start').textContent='Начать полёт'}
 function camera(){
  view={chase:'fpv',fpv:'los',los:'chase'}[view];
  $('scene-camera').textContent=$('camera').textContent=views[view];save();
@@ -208,7 +227,7 @@ function updateMode(){
 }
 $('mode').onchange=()=>{updateMode();save()};
 $('start').onclick=play;$('reset').onclick=reset;$('camera').onclick=camera;$('pause').onclick=()=>running?pause():play();
-window.addEventListener('keydown',e=>{const pitchArrow=running&&padIndex===null&&['ArrowUp','ArrowDown'].includes(e.code);
+window.addEventListener('keydown',e=>{if($('hangar').open)return;const pitchArrow=running&&padIndex===null&&['ArrowUp','ArrowDown'].includes(e.code);
  const checkbox=e.target.type==='checkbox';
  if(/INPUT|SELECT|BUTTON|TEXTAREA/.test(e.target.tagName)&&!(pitchArrow&&(checkbox||e.target.tagName==='BUTTON')))return;
  if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyC','KeyA','KeyD','KeyW','KeyS','KeyR'].includes(e.code)){e.preventDefault();if(!e.repeat&&e.code==='Space'){running?pause():play();return}if(!e.repeat&&e.code==='KeyC'){camera();return}if(!e.repeat&&e.code==='KeyR'){reset();return}key.add(e.code)}});
@@ -272,6 +291,7 @@ try{render=createScene(canvas)}catch(err){
  throw err;
 }
 function setup(){
+ $('garage').textContent=fleet.has($('model').value)?'Изменить или скопировать':'Настроить копию';
  reset();updateMode();$('scene-camera').textContent=$('camera').textContent=views[view];
  const title=id=>$(id).selectedOptions[0].textContent.split(' · ')[0];
 
@@ -302,10 +322,96 @@ $('quality').onchange=$('shadows').onchange=()=>{
  if(running)canvas.focus({preventScroll:true});
 };
 function draw(dt){
- const signature=[W,H,dpr,sim.place,sim.model,sim.x,sim.y,sim.z,sim.pitch,sim.bank,sim.heading,sim.spin,sim.weather,sim.wind,sim.elapsed,view].join('/');
+ const signature=[W,H,dpr,sim.place,sim.model,sim.x,sim.y,sim.z,sim.pitch,sim.bank,sim.heading,sim.spin,sim.custom?.paint,sim.weather,sim.wind,sim.elapsed,view].join('/');
  if(previous!==signature||running)render(sim,view,dt);
  previous=signature;
  if(running)$('game-state').textContent=sim.crashed?'Падение':!sim.battery?'АКБ разряжена':sim.ground?'На земле':sim.stall?'Малая скорость':'В полёте';
 }
 function frame(t){let dt=last?Math.min(.05,(t-last)/1000):0;last=t;pollDevices();let c=getControls(dt);if(running){const falling=sim.crashed;G.step(sim,c,dt);effects.update(sim,!falling&&sim.crashed,view);if(sim.finished)pause('Полёт окончен')}monitor(c);draw(dt);requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
+
+// Workshop drafts stay separate from the paused flight until saved.
+{
+ const dialog=$('hangar'),form=$('editor'),name=$('nickname'),paint=$('paint');
+ const labels={weight:'Вес',thrust:'Тяга',agility:'Манёвренность',capacity:'Запас АКБ',drain:'Расход заряда'};
+ const fields=Object.keys(labels);
+ let base,current,preview;
+ for(const k of fields){
+  const [min,max]=G.ranges[k],row=document.createElement('label');
+  row.innerHTML=labels[k]+' <output for="trait-'+k+'"></output><input type="range" id="trait-'+k+'" min="'+min+'" max="'+max+'">';
+  $('traits').append(row);
+  const slider=$('trait-'+k);
+  slider.oninput=()=>row.querySelector('output').value=slider.value+'%';
+ }
+ function draft(){
+  const c={base,name:name.value.trim(),color:paint.value};
+  for(const k of fields)c[k]=Number($('trait-'+k).value);
+  return c;
+ }
+ function showPaint(){
+  const s=G.initial('field',base);
+  s.heading=Number($('orbit').value)*Math.PI/180;
+  s.custom=G.customize({...draft(),name:'preview'});
+  preview??=createScene($('preview'));
+  preview(s,'preview');
+ }
+ function fill(c){
+  paint.value=c?.color??G.colors[base];
+  for(const k of fields){
+   const slider=$('trait-'+k);
+   slider.value=c?.[k]??100;slider.oninput();
+  }
+  showPaint();
+ }
+ paint.oninput=$('orbit').oninput=showPaint;
+ $('stock').onclick=()=>fill(null);
+ $('garage').onclick=()=>{
+  if(running)pause();
+  current=fleet.get($('model').value);
+  base=current?.base??$('model').value;
+  const title=$('model').querySelector('option[value="'+base+'"]').textContent.split(' · ')[0];
+  $('origin').textContent='Основа · '+title+' · '+Math.round(G.models[base].span*100)+' см';
+  name.value=current?.name??title+' '+(fleet.size+1);
+  $('copy-error').textContent='';
+  $('apply-copy').textContent=current?'Сохранить изменения':'Создать копию';
+  $('remove-copy').hidden=$('duplicate').hidden=!current;
+  form.hidden=false;$('confirm-delete').hidden=true;
+  dialog.showModal();fill(current);name.focus();name.select();
+ };
+ $('cancel-copy').onclick=()=>dialog.close();
+ function commit(next,id){
+  try{localStorage.setItem(fleetKey,JSON.stringify([...next.values()]))}
+  catch{
+   form.hidden=false;$('confirm-delete').hidden=true;
+   $('copy-error').textContent='Не удалось сохранить. Проверь доступ к хранилищу и свободное место.';
+   return;
+  }
+  fleet.clear();for(const [key,c] of next)fleet.set(key,c);
+  populateFleet();$('model').value=id;dialog.close();setup();save();
+ }
+ function apply(asNew){
+  const c=draft();
+  if(!G.validCopy(c)){$('copy-error').textContent='Проверь имя и значения шкал.';return}
+  c.id=asNew?'copy-'+crypto.randomUUID():current.id;
+  if([...fleet.values()].some(other=>other.id!==c.id&&other.name===c.name)){
+   if(!asNew){$('copy-error').textContent='Это имя уже занято.';return}
+   let n=2;
+   const stem=c.name.slice(0,20);
+   while([...fleet.values()].some(other=>other.name===stem+' '+n))n++;
+   c.name=stem+' '+n;
+  }
+  commit(new Map(fleet).set(c.id,c),c.id);
+ }
+ form.onsubmit=e=>{e.preventDefault();apply(!current)};
+ $('duplicate').onclick=()=>apply(true);
+ $('remove-copy').onclick=()=>{
+  if(!current)return;
+  $('delete-name').textContent='«'+current.name+'» будет удалена. Исходная модель останется.';
+  form.hidden=true;$('confirm-delete').hidden=false;$('keep').focus();
+ };
+ $('keep').onclick=()=>{form.hidden=false;$('confirm-delete').hidden=true;$('remove-copy').focus()};
+ $('erase').onclick=()=>{
+  if(!current||$('confirm-delete').hidden||!dialog.open)return;
+  const next=new Map(fleet);next.delete(current.id);commit(next,base);
+ };
+}

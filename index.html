@@ -1,5 +1,5 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RC Field — Plane Simulator</title><link rel="stylesheet" href="style.css"></head>
-<body><header><div class="brand"><div class="mark">✈</div><div><h1>RC FIELD</h1><p>Симулятор радиоуправляемого самолёта · v0.13</p></div></div><div class="top"><span id="connection" class="pill" role="status">Аппаратура не подключена</span><button id="camera" aria-live="polite" title="C · Chase → FPV → LOS">Chase · сзади</button><button id="reset">↻ Сброс</button></div></header>
+<body><header><div class="brand"><div class="mark">✈</div><div><h1>RC FIELD</h1><p>Симулятор радиоуправляемого самолёта · v0.14</p></div></div><div class="top"><span id="connection" class="pill" role="status">Аппаратура не подключена</span><button id="camera" aria-live="polite" title="C · Chase → FPV → LOS">Chase · сзади</button><button id="reset">↻ Сброс</button></div></header>
 <main><section class="view" aria-label="Игровая сцена"><canvas id="scene" tabindex="-1" aria-label="Виртуальное поле и самолёт"></canvas><div id="sticks" hidden>
 <div id="left-stick" class="stick"><i></i><span>Газ · Рыскание</span></div>
 <div id="right-stick" class="stick"><i></i><span>Тангаж · Крен</span></div>
@@ -7,6 +7,30 @@
 <aside><section class="panel setup"><h2>Подготовка к полёту</h2>
 <label>Локация<select id="place"><option value="field">Поле · Ясный луг</option><option value="hall">Большой зал · Орбита</option><option value="small">Малый зал · 28 × 16 × 7 м</option><option value="city">Город · Луч</option></select></label>
 <label>Самолёт<select id="model"><option value="breeze">Бриз · 80 см · средняя тяга</option><option value="moth">Мята · 40 см · малая тяга</option><option value="ruby">Рубин · 48 см · моноплан</option><option value="dart">Искра · 120 см · высокая тяга</option><option value="glider">Планер · 2 м · парение</option></select></label>
+<button id="garage" class="subtle">Настроить копию</button>
+<dialog id="hangar" aria-labelledby="hangar-title">
+<form id="editor">
+<div class="panel-head"><h2 id="hangar-title">Мастерская</h2><button type="button" id="cancel-copy" aria-label="Закрыть">✕</button></div>
+<div class="workbench">
+<div>
+<canvas id="preview" width="640" height="420" aria-label="Предпросмотр окраски"></canvas>
+<label>Ракурс<input type="range" id="orbit" min="-180" max="180" value="35"></label>
+<p id="origin" class="muted small"></p>
+<div class="livery"><label>Имя копии<input id="nickname" required maxlength="28" autocomplete="off"></label>
+<label>Цвет<input type="color" id="paint"></label></div>
+</div>
+<div><p class="muted small">100% — исходная модель. Игровые шкалы действуют только в симуляторе.</p>
+<div id="traits"></div>
+<button id="stock" type="button" class="subtle">Вернуть исходные параметры</button></div>
+</div>
+<p id="copy-error" role="alert"></p>
+<div class="actions"><button class="primary" type="submit" id="apply-copy">Создать копию</button>
+<button type="button" id="duplicate">Сохранить как новую</button>
+<button type="button" id="remove-copy">Удалить копию</button></div>
+</form>
+<div id="confirm-delete" hidden><h2>Удалить копию?</h2><p id="delete-name"></p>
+<div class="actions"><button id="keep">Отмена</button><button id="erase">Да, удалить</button></div></div>
+</dialog>
 <label>Режим полёта<select id="mode" aria-describedby="mode-help">
 <option value="angle">ANGLE · угол наклона</option>
 <option value="acro">ACRO · скорость вращения</option>

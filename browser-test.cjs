@@ -59,6 +59,46 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   })()`));
   console.log('PASS Chrome: simulated system Bluetooth gamepad selection, axes, preference, disconnect');
   if(process.argv.includes('--touch-only'))return;
+  await ev("$('model').value='ruby';$('model').dispatchEvent(new Event('change'))");
+  await clickUI('#garage');
+  assert.ok(await ev("$('hangar').open&&$('remove-copy').hidden"));
+  assert.ok(await ev(`(()=>{
+   const color=value=>{
+    $('paint').value=value;$('paint').dispatchEvent(new Event('input'));
+    return $('preview').toDataURL();
+   };
+   return color('#cc2288')!==color('#12ffee')&&$('preview').getContext('webgl').getError()===0;
+  })()`),'live paint preview');
+  await ev("$('nickname').value='   '");
+  await clickUI('#apply-copy');
+  assert.ok(await ev("$('hangar').open&&$('copy-error').textContent.length>0"));
+  await ev("$('nickname').value='Тест Рубин';$('trait-weight').value='85';$('trait-capacity').value='175'");
+  await clickUI('#apply-copy');
+  assert.ok(await ev("!$('hangar').open&&sim.model==='ruby'&&sim.custom.paint===0x12ffee&&sim.custom.usage<1"));
+  await cdp('Page.reload');await wait(1050);
+  await ev("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]})");
+  assert.ok(await ev("sim.custom.paint===0x12ffee&&sim.custom.response>1&&$('model').options.length===6"));
+  await clickUI('#start');
+  await cdp('Input.dispatchKeyEvent',{type:'rawKeyDown',code:'KeyW',key:'w'});await wait(2000);
+  await cdp('Input.dispatchKeyEvent',{type:'keyUp',code:'KeyW',key:'w'});
+  assert.ok(await ev('running&&sim.speed>0&&sim.battery<100'));
+  await clickUI('#garage');
+  await ev("$('trait-agility').value='120'");
+  await clickUI('#apply-copy');
+  assert.ok(await ev("sim.custom.agility>G.models.ruby.agility"));
+  await clickUI('#garage');await clickUI('#duplicate');
+  assert.equal(await ev("$('model').options.length"),7);
+  await clickUI('#garage');await clickUI('#remove-copy');await clickUI('#keep');
+  assert.equal(await ev("$('model').options.length"),7);
+  await clickUI('#remove-copy');await clickUI('#erase');
+  await ev("$('model').selectedIndex=5;$('model').dispatchEvent(new Event('change'))");
+  await clickUI('#garage');await clickUI('#remove-copy');await clickUI('#erase');
+  assert.ok(await ev("$('model').options.length===5&&$('model').value==='ruby'&&!sim.custom&&JSON.parse(localStorage.getItem(fleetKey)).length===0"));
+  await ev("$('model').value='breeze';$('model').dispatchEvent(new Event('change'));scrollTo(0,0)");
+  assert.deepEqual(errors,[]);
+  console.log('PASS Chrome: live preview, validation, persistence, custom flight, editing, copy and confirmed deletion');
+  if(process.argv.includes('--garage-only'))return;
+
   assert.equal(await ev(`(()=>{
     const gl=document.querySelector('canvas').getContext('webgl'),upload=gl.bufferData;
     let mesh;
