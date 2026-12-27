@@ -5,6 +5,7 @@ const {createHash} = require('node:crypto');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 
+require('./sync-changelog.cjs')();
 const root = path.resolve(__dirname, '..');
 const out = path.resolve(process.argv[2] || path.join(root, '_site'));
 const files = ['index.html', 'style.css', 'game.js', 'renderer.js', 'sound.js', 'app.js'];

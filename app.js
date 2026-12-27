@@ -229,7 +229,7 @@ function updateMode(){
 }
 $('mode').onchange=()=>{updateMode();save()};
 $('start').onclick=play;$('reset').onclick=reset;$('camera').onclick=camera;$('pause').onclick=()=>running?pause():play();
-window.addEventListener('keydown',e=>{if($('hangar').open)return;const pitchArrow=running&&padIndex===null&&['ArrowUp','ArrowDown'].includes(e.code);
+window.addEventListener('keydown',e=>{if($('hangar').open||$('releases').open)return;const pitchArrow=running&&padIndex===null&&['ArrowUp','ArrowDown'].includes(e.code);
  const checkbox=e.target.type==='checkbox';
  if(/INPUT|SELECT|BUTTON|TEXTAREA/.test(e.target.tagName)&&!(pitchArrow&&(checkbox||e.target.tagName==='BUTTON')))return;
  if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyC','KeyA','KeyD','KeyW','KeyS','KeyR'].includes(e.code)){e.preventDefault();if(!e.repeat&&e.code==='Space'){running?pause():play();return}if(!e.repeat&&e.code==='KeyC'){camera();return}if(!e.repeat&&e.code==='KeyR'){reset();return}key.add(e.code)}});
@@ -282,7 +282,7 @@ expand.onclick=async()=>{
 $('scene-camera').onclick=camera;
 document.addEventListener('fullscreenchange',syncScreen);
 window.addEventListener('keydown',e=>{
- if(e.key==='Escape'&&expanded()&&!e.repeat)exitScreen();
+ if(!$('releases').open&&e.key==='Escape'&&expanded()&&!e.repeat)exitScreen();
 });
 if(!supported())expand.textContent='Развернуть во вкладке';
 
@@ -420,3 +420,14 @@ requestAnimationFrame(frame);
   const next=new Map(fleet);next.delete(current.id);commit(next,base);
  };
 }
+
+
+// Native modal keeps focus inside and leaves the flight paused on dismissal.
+$('version').onclick=()=>{
+ if(running)pause();
+ else key.clear();
+ $('releases').showModal();
+ $('release-list').scrollTop=0;
+};
+$('close-releases').onclick=()=>$('releases').close();
+$('releases').onclose=()=>$('version').focus({preventScroll:true});

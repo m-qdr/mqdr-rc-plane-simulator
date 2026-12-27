@@ -17,6 +17,36 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   assert.equal(await ev('isSecureContext'),true);
   // Isolate from any real HID device the host exposes on first activation.
   await ev("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});pollDevices();$('controller').value='';$('controller').dispatchEvent(new Event('change'))");
+  if(process.argv.includes('--releases-only')){
+   const versions=fs.readFileSync(path.join(__dirname,'CHANGELOG.md'),'utf8').split(/\r?\n/).filter(v=>v.startsWith('## ')).map(v=>v.slice(3));
+   const tap=async(code,key,vk)=>{
+    for(const type of ['rawKeyDown','keyUp'])await cdp('Input.dispatchKeyEvent',{type,key,code,windowsVirtualKeyCode:vk});
+   };
+   await clickUI('#start');await wait(180);
+   await clickUI('#version');await wait(150);
+   assert.ok(await ev("$('releases').open&&!running&&document.activeElement.id==='close-releases'"));
+   assert.equal(await ev("$('version').textContent"),versions[0]);
+   assert.deepEqual(await ev("Array.from(document.querySelectorAll('#release-list h3'),el=>el.textContent)"),versions);
+   const before=await ev('[sim.elapsed,view,sim.battery]');
+   await tap('KeyC','c',67);await tap('KeyR','r',82);await tap('KeyW','w',87);
+   assert.deepEqual(await ev('[sim.elapsed,view,sim.battery]'),before);
+   await tap('Escape','Escape',27);await wait(180);
+   assert.ok(await ev("!$('releases').open&&!running&&document.activeElement.id==='version'"));
+   await cdp('Emulation.setDeviceMetricsOverride',{width:360,height:620,deviceScaleFactor:1,mobile:true});
+   await ev("$('touch-mode').click()");await clickUI('#start');await wait(200);
+   assert.ok(await ev("!sticks.hidden&&running"));
+   await clickUI('#version');await wait(150);
+   assert.ok(await ev("sticks.hidden&&!running&&$('releases').open&&$('releases').scrollWidth<=$('releases').clientWidth"));
+   await tap('Tab','Tab',9);
+   assert.equal(await ev('document.activeElement.id'),'release-list');
+   await tap('End','End',35);await wait(500);
+   assert.ok(await ev("$('release-list').scrollTop>0&&$('close-releases').getBoundingClientRect().top>=0"));
+   await clickUI('#close-releases');await wait(150);
+   assert.ok(await ev("!$('releases').open&&document.activeElement.id==='version'"));
+   await clickUI('#version');assert.equal(await ev("$('release-list').scrollTop"),0);
+   assert.deepEqual(errors,[]);
+   console.log('PASS: release list, pause, hotkeys, Escape, focus, mobile scroll and sticks');return;
+  }
   if(process.argv.includes('--hangar-only')){
    await ev("$('place').value='hall';$('model').value='glider';$('place').dispatchEvent(new Event('change'))");
    await cdp('Page.reload');await wait(1100);

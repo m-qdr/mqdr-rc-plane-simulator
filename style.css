@@ -69,3 +69,19 @@ body.expanded{overflow:hidden}
 #remove-copy,#erase,#copy-error{color:#ffab99}
 #delete-name{overflow-wrap:anywhere}
 @media(max-width:650px){.workbench{grid-template-columns:1fr;gap:0}#hangar{padding:14px}}
+
+#version{display:inline-block;margin:0;padding:3px 8px;min-height:26px;font:600 12px ui-monospace,monospace;color:var(--accent);border:1px solid #d9f47766;border-radius:8px;background:#d9f47710}
+#version:hover{background:#d9f47727}
+#releases{width:min(570px,94vw);max-height:88dvh;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);overflow:hidden}
+#releases[open]{display:flex;flex-direction:column}
+#releases::backdrop{background:#071115ce}
+#releases .panel-head{flex:none;padding:12px 16px;justify-content:space-between;border-bottom:1px solid var(--line);margin:0}
+#release-title{font-size:clamp(16px,4vw,20px);margin:0}
+#close-releases{width:44px;height:44px;padding:0}
+#release-list{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:0 20px;scrollbar-color:var(--muted) var(--panel);outline-offset:-3px}
+#release-list section{padding:17px 0;border-bottom:1px solid var(--line)}
+#release-list h3{font:700 16px ui-monospace,monospace;color:var(--accent);margin:0 0 8px}
+#release-list ul{margin:0;padding-left:18px;line-height:1.55}
+#release-list li+li{margin-top:7px}
+#release-list li::marker{color:var(--muted)}
+body:has(#releases[open]){overflow:hidden}
