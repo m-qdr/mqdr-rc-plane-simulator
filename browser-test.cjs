@@ -302,13 +302,18 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
     const wrap=run.findIndex(r=>r[0]<0);
     assert.ok(wrap>3&&run[wrap-1][0]>3&&run[wrap][0]<-3);
     assert.ok(run.slice(wrap).some(r=>r[0]>0));
-    assert.ok(run[wrap][2][1]<-.97);
-    assert.ok(run[wrap][4][1]<-.45);
+    assert.ok(run[wrap][2][1]<-.9);
+    assert.ok(run[wrap][4][1]<-.25);
+    const lag=run.map(([target,f,u,r])=>{
+      const actual=control==='pitch'?Math.atan2(f[1],u[1])+.18:Math.atan2(-r[1],u[1]/Math.cos(.18));
+      return Math.atan2(Math.sin(target-actual),Math.cos(target-actual));
+    });
+    assert.ok(lag[wrap]>.05&&lag.every(a=>Math.abs(a)<.31),'bounded lag around the full turn');
     for(let i=1;i<run.length;i++){
       const [,f,u,r,boom]=run[i];
       assert.ok(Math.abs(dot(f,u))+Math.abs(dot(r,u))+Math.abs(dot(f,r))<.00001);
-      assert.ok(Math.abs(Math.hypot(...boom)-Math.hypot(1.72,.61))<.0001);
-      assert.ok(dot(boom,f)<-1.78);
+      assert.ok(Math.abs(Math.hypot(...boom)-Math.hypot(1.72,.61))<.151);
+      assert.ok(dot(boom,f)<-1.63);
       for(let j=1;j<=3;j++)assert.ok(dot(run[i-1][j],run[i][j])>.995);
     }
     console.log('PASS Chrome: Chase',control,'up.y near wrap',run.slice(wrap-2,wrap+3).map(r=>r[2][1].toFixed(3)));
@@ -319,7 +324,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
     const a=Object.assign(G.initial('small'),{x:7.2,y:.24,z:-13});
     for(let i=0;i<36;i++){
       a.pitch=i*Math.PI/18;a.bank=2*a.pitch;
-      render(a,'chase');
+      render(a,'chase',1/60);
       const [x,y,z]=eye();
       if(!(y>.08&&y<7&&Math.abs(x)<8&&Math.abs(z)<14))return false;
     }
@@ -327,6 +332,23 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
     render(s,'chase');
     return eye()[2]>b.z+b.d/2;
   })()`));
+  const response=await ev(`(()=>{
+    const gl=canvas.getContext('webgl'),p=gl.getParameter(gl.CURRENT_PROGRAM);
+    const vec=k=>gl.getUniform(p,gl.getUniformLocation(p,k));
+    const s=Object.assign(G.initial('field'),{ground:false,y:12});
+    const frame=()=>{render(s,'chase',1/60);return s.z-vec('eye')[2]-1.72};
+    frame();s.z+=.6;
+    const fast=frame(),half=frame();
+    for(let i=0;i<24;i++)frame();
+    const settled=frame();
+    s.bank=.45;frame();
+    const delay=s.bank-Math.asin(-vec('right')[1]);
+    for(let i=0;i<36;i++)frame();
+    return {fast,half,settled,delay,end:s.bank-Math.asin(-vec('right')[1])};
+  })()`);
+  console.log('Chase response',response);
+  assert.ok(response.fast>.06&&response.fast<.15&&response.half<response.fast&&Math.abs(response.settled)<.001);
+  assert.ok(response.delay>.1&&response.delay<.24&&Math.abs(response.end)<.001);
   // Enter both modes from the actual selector with the same airborne state.
   for(const mode of ['acro','angle']){
     const bank=await ev(`(async()=>{

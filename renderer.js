@@ -461,18 +461,33 @@ function createScene(canvas){
   const forward=[S(h)*C(p),S(p),C(h)*C(p)],r=[C(h),0,-S(h)],u=[-S(h)*S(p),C(p),-C(h)*S(p)];
   return {forward,right:r.map((v,i)=>v*C(b)-u[i]*S(b)),up:u.map((v,i)=>v*C(b)+r[i]*S(b))};
  }
- // Rotate the whole camera rig in the aircraft frame. No Euler interpolation
- // or world-up cross product, even when the nose points straight up.
- function chase(s,{forward,up,right}){
-  const back=Math.min(3.3,1.72+Math.max(0,canvas.height/canvas.width-1)*1.6);
+ // Filter the moving anchor separately from the aircraft's local orientation.
+ // The tiny signed angle residual always follows the short arc through ±pi.
+ let follow;
+ function chase(s,dt){
   const origin=[s.x,s.y,s.z];
+  if(follow?.target!==s)follow={target:s,anchor:origin,amount:s.ground?0:.78,heading:s.heading,pitch:s.pitch,bank:s.bank};
+  const elapsed=RCGame.clamp(dt,0,.1);
+  const damp=(key,tau,max)=>{
+   const delta=follow[key]-s[key];
+   const error=Math.atan2(Math.sin(delta),Math.cos(delta))*Math.exp(-elapsed/tau);
+   follow[key]=s[key]+RCGame.clamp(error,-max,max);
+   return follow[key];
+  };
+  const {forward,up,right}=basis(damp('heading',.065,.14),damp('pitch',.054,.16),damp('bank',.072,.23));
+  const back=Math.min(3.3,1.72+Math.max(0,canvas.height/canvas.width-1)*1.6);
+  const lag=follow.anchor.map((v,i)=>(v-origin[i])*Math.exp(-elapsed/.042));
+  const ratio=Math.min(1,.19/Math.max(1e-8,Math.hypot(...lag)));
+  follow.anchor=origin.map((v,i)=>v+lag[i]*ratio);
+  follow.amount+=((s.ground?0:.78)-follow.amount)*(1-Math.exp(-elapsed/.18));
+  const amount=follow.amount;
   const offset=forward.map((v,i)=>.61*up[i]-back*v);
-  const eye=origin.map((v,i)=>v+offset[i]);
+  const eye=origin.map((v,i)=>v+offset[i]+amount*(follow.anchor[i]-v));
   const c=Math.cos(.18),sn=Math.sin(.18);
   const cam={right,forward:forward.map((v,i)=>c*v-sn*up[i]),
    up:up.map((v,i)=>c*v+sn*forward[i])};
 
-  // Ease the boom against nearby surfaces without delaying aircraft rotation.
+  // Constrain the filtered position last so delayed motion cannot cross a wall.
   const limit=(i,sign,boundary)=>{
    const distance=boundary-sign*eye[i];
    if(distance<.18)eye[i]=sign*(boundary-.18*Math.exp((distance-.18)/.18));
@@ -624,7 +639,8 @@ function createScene(canvas){
    data=decals;markCount=upload(markings,gl.STATIC_DRAW);decals=[];
   }
   const axes=basis(s.heading,s.pitch,s.bank);
-  let {cam,eye}=view==='chase'?chase(s,axes):
+  if(view!=='chase')follow=null;
+  let {cam,eye}=view==='chase'?chase(s,dt):
    {cam:axes,eye:[s.x,s.y+.55*RCGame.scale(s.model),s.z]};
   if(fpv&&place==='hall'){
    eye[0]=RCGame.clamp(eye[0],-37,37);eye[2]=RCGame.clamp(eye[2],-60,60);eye[1]=Math.min(22.5,eye[1]);

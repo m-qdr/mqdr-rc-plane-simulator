@@ -46,11 +46,10 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
    await until(angle+'*'+sign+'>=10');
    // Chase is mounted 0.18 rad below the aircraft's forward axis.
    // Verify the orientation submitted to WebGL independently of the HUD.
-   const renderedPitch=await ev(`(()=>{
+   await until(`(()=>{
      const gl=document.querySelector('#scene').getContext('webgl'),p=gl.getParameter(gl.CURRENT_PROGRAM);
-     return Math.asin(gl.getUniform(p,gl.getUniformLocation(p,'forward'))[1])+.18;
+     return (Math.asin(gl.getUniform(p,gl.getUniformLocation(p,'forward'))[1])+.18)*${sign}>.12;
    })()`);
-   assert.ok(renderedPitch*sign>.12);
    console.log(await read('#mode','value'),code,await read(meter),await read('#pitch-angle'),await read('#height')+' m');
    await press(code,false);
    await until(el(meter)+'.textContent==="0%"');
