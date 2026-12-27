@@ -302,3 +302,22 @@ console.log('PASS: five immutable bases, custom traits, paint and invalid settin
  g.step(s,{},.05);assert.ok(s.crashed);
  console.log('PASS: wall spans, tower caps, parapet gaps and swept contact');
 }
+{
+ const {falls,spans,towers,cascadePoint,waterAt}=g.valley;
+ assert.equal(falls.length,5);
+ for(const f of falls){
+  let gap=Infinity;
+  for(let i=0;i<=64;i++)for(let j=0;j<=64;j++){
+   const [x,y,z]=cascadePoint(f,i/64,j/64);
+   // Use the full 9-unit ridge footprint even at parapet height.
+   for(const {start:a,len,u,v} of spans){
+    const q=Math.max(0,Math.min(len,(x-a.x)*u+(z-a.z)*v));
+    gap=Math.min(gap,Math.hypot(x-a.x-u*q,z-a.z-v*q)-9);
+   }
+   for(const t of towers)gap=Math.min(gap,Math.max(Math.abs(x-t.x),Math.abs(z-t.z))-4);
+   if(j===64)assert.ok(y===0&&waterAt(x,z));
+  }
+  console.log('cascade',f.x,f.z,'ridge clearance',gap.toFixed(2));
+  assert.ok(gap>2);
+ }
+}

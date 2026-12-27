@@ -124,6 +124,14 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
       return G.step(s,{},0).crashed;
     })&&canvas.getContext('webgl').getError()===0`));
    }
+   for(const [label,x,y,z,heading] of [['basin',-2,19,-41,-.8],['north',-4,25,59,-.75]]){
+    await ev(`Object.assign(sim,{x:${x},y:${y},z:${z},heading:${heading},pitch:-.23});render(sim,'chase',0)`);
+    await ev('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))');
+    const clip=await ev("(()=>{const {x,y,width,height}=canvas.getBoundingClientRect();return {x,y,width,height,scale:.8}})()");
+    const shot=await cdp('Page.captureScreenshot',{format:'jpeg',quality:93,clip});
+    assert.ok(shot.data.length>12000);
+    if(process.argv.includes('--save-wall'))fs.writeFileSync('comparisons/great-wall-'+label+'.jpg',Buffer.from(shot.data,'base64'));
+   }
    assert.deepEqual(errors,[]);console.log('PASS: Great Wall views and tower collisions');return;
   }
   if(process.argv.includes('--china-only')){

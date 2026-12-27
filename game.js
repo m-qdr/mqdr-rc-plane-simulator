@@ -79,11 +79,11 @@
     peaks.push({x,z,r,h,rings});
     if(water)falls.push({x,z:z-r-1,h:h*.89,w:water,r});
   }
-  peak(-22,-5,12,34,8);peak(29,40,16,54,11);peak(-25,105,18,69,13);
+  peak(-17,-7,12,34,8);peak(29,40,16,54,11);peak(-21,105,18,69,13);
   peak(12,171,21,50,10);peak(-32,-149,17,43,9);
   for(const side of [-1,1])for(let i=-7;i<=8;i++){
     const n=i+8+side*3;
-    peak(side*(54+11*Math.cos(n*2)),i*32,15+6*Math.sin(n),46+24*Math.cos(n*4));
+    peak(side===-1&&i===3?-68:side*(54+11*Math.cos(n*2)),i*32,15+6*Math.sin(n),46+24*Math.cos(n*4));
     peak(side*(108+18*Math.sin(n)),i*48,32+7*Math.sin(n*3),82+45*Math.sin(n*5));
   }
   for(let i=0;i<36;i++){
@@ -96,8 +96,8 @@
   }
   // Fictional western ridge. Each span uses local along/across coordinates.
   const towers=[[-30,-125,18],[-20,-91,10],[-17,-56,14],[-35,-37,22],
-    [-35,4,30],[-43,34,18],[-26,63,12],[-21,79,20],[-14,99,34],
-    [-25,132,23],[-38,159,16]].map(([x,z,y])=>({x,z,y}));
+    [-35,4,30],[-43,34,18],[-31,60,14],[-44,78,23],[-46,103,34],
+    [-28,132,23],[-38,159,16]].map(([x,z,y])=>({x,z,y}));
   const spans=towers.slice(1).map((end,i)=>{
     const start=towers[i],dx=end.x-start.x,dz=end.z-start.z,len=Math.hypot(dx,dz);
     return {start,end,len,u:dx/len,v:dz/len,steps:Math.round(len/1.65)};
@@ -169,7 +169,10 @@
     const i=Math.floor(z),u=z-i,[a,b]=river(i),[c,d]=river(i+1);
     return x>a+u*(c-a)&&x<b+u*(d-b);
   }
-  const valley={towers,spans,wallHit,peaks,pagodas,canes,falls,river,waterAt,hit:valleyHit};
+  // Keep the rendered water sheet and its clearance tests on the same curve.
+  const cascadePoint=({x,z,w,h,r},u,t)=>[x+(u-.5)*w*(.78+.37*t),h*(1-t),
+    z+r*.54*Math.exp(-t*12)-t*1.25+.28*Math.sin(u*19+x),u,t];
+  const valley={cascadePoint,towers,spans,wallHit,peaks,pagodas,canes,falls,river,waterAt,hit:valleyHit};
   function outsideHit(s){
     const city=s.place==='city',r=models[s.model].span/2;
     if(s.place==='china')return valleyHit(s.x,s.y,s.z,r)||(s.ground&&waterAt(s.x,s.z));
