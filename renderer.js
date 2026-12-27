@@ -78,8 +78,41 @@ function createScene(canvas){
   const solids=data;
   data=decals;rect(x,0,z,w,d,color);data=solids;
  }
+ function compactCourt(){
+  const {x,z,height}=RCGame.smallHall;
+  rect(0,height,0,2*x,2*z,0xece7da);
+  for(let i=-27;i<28;i+=2)mark(0,i*.5,2*x,.5,0xeabc88);
+  for(const a of [-1,1]){
+   // Wall faces are exactly at the shared interior dimensions.
+   box(a*(x+.1),0,0,.2,height,2*z,0xaed8d9);
+   box(0,0,a*(z+.1),2*x,height,.2,0xe5e7dc);
+   box(a*(x-.006),0,0,.012,1.25,2*z,0x22777f);
+   box(0,0,a*(z-.006),2*x,1.25,.012,0x216c76);
+   for(let i=-10;i<=10;i+=4){
+    box(a*(x-.015),3.1,i,.03,2.3,3.2,0xefffff);
+    box(a*(x-.035),3.1,i,.04,2.3,.07,0x537585);
+    rect(a*3.5,height-.015,i,2.3,.42,white);
+   }
+   // Double doors and a regulation-sized visual reference for the court.
+   box(a*5.3,0,a*(z-.026),1.8,2.12,.052,0x425469);
+   box(a*5.3,0,a*(z-.06),.035,2.12,.02,0xa5bcc5);
+   box(0,2.9,a*(z-.035),1.8,1.05,.07,white);
+   box(0,3.05,a*(z-.08),.63,.045,.03,0xe76033);
+   mark(0,a*10.6,4.2,4.8,0x369997);
+   mark(a*7,0,.06,26,white);
+   mark(0,a*13,14,.06,white);
+   mark(a*4.5,0,.05,18,0xb5462c);
+   mark(0,a*9,9,.05,0xb5462c);
+   mark(0,a*3,9,.05,0xb5462c);
+  }
+  mark(0,0,14,.06,white);
+  for(let i=0;i<160;i++){
+   const t=i*Math.PI/80;
+   mark(1.65*Math.cos(t),1.65*Math.sin(t),.068,.068,white);
+  }
+ }
  function world(){
-  const hall=place==='hall',city=place==='city';
+  const hall=place==='hall'||place==='small',city=place==='city';
   rect(0,0,0,6200,6200,hall?0xe5ac70:city?0x789688:0x91b967);
   if(!hall){
    // A faceted sky dome extends past the play area.
@@ -91,7 +124,7 @@ function createScene(canvas){
   if(hall){
    observerStart=data.length/6;
    // Spectator stands just behind the LOS eye in the corner.
-   const x=35.8,z=-58.8;
+   const [x,z]=place==='small'?RCGame.smallHall.observer:[35.8,-58.8];
    for(const side of [-1,1]){
     box(x+side*.12,0,z,.16,.82,.21,ink);
     box(x+side*.26,.88,z,.14,.52,.19,0xe45b37);
@@ -101,6 +134,7 @@ function createScene(canvas){
    box(x,1.76,z,.34,.1,.42,ink);
    box(x,1.02,z+.22,.4,.21,.14,ink);
    observerEnd=data.length/6;
+   if(place==='small')return compactCourt();
    rect(0,24,0,76,122,0xaec5cd);
    for(let z=-60;z<60;z+=4)mark(0,z,76,2,0xeab77d);
    for(const a of [-1,1]){
@@ -221,9 +255,15 @@ function createScene(canvas){
   if(place==='hall'){
    eye[0]=RCGame.clamp(eye[0],-37,37);eye[2]=RCGame.clamp(eye[2],-60,60);eye[1]=Math.min(22.5,eye[1]);
   }
+  if(place==='small'){
+   const {x,z,height}=RCGame.smallHall;
+   eye[0]=RCGame.clamp(eye[0],.15-x,x-.15);
+   eye[2]=RCGame.clamp(eye[2],.15-z,z-.15);
+   eye[1]=Math.min(height-.15,eye[1]);
+  }
   const zoom=1.55;
   if(view==='los'){
-   eye.splice(0,3,...(place==='hall'?[35.4,1.67,-58.35]:[12,1.75,-65]));
+   eye.splice(0,3,...(place==='small'?RCGame.smallHall.eye:place==='hall'?[35.4,1.67,-58.35]:[12,1.75,-65]));
    const dx=s.x-eye[0],dy=s.y-eye[1],dz=s.z-eye[2];
    const yaw=Math.atan2(dx,dz),pitch=Math.atan2(dy,Math.hypot(dx,dz));
    if(tracker?.target!==s)tracker={target:s,yaw,pitch};
@@ -244,7 +284,7 @@ function createScene(canvas){
   draw(markings,markCount);
   draw(craft,shadow);
   gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
-  if(place==='hall'&&view==='los'){
+  if((place==='hall'||place==='small')&&view==='los'){
    draw(terrain,observerStart-6,6);
    draw(terrain,count-observerEnd,observerEnd);
   }else draw(terrain,count-6,6);

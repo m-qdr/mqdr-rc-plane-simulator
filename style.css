@@ -14,3 +14,8 @@
 .charge{position:absolute;bottom:56px;right:15px;background:#172226ed;padding:6px 11px;border-radius:5px;color:white;font:13px ui-monospace,monospace;pointer-events:none}
 .charge b{color:var(--accent);font-size:17px}
 .charge b.low{color:#ff926f}
+
+.sound{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;margin-top:12px;border-top:1px solid var(--line)}
+.sound input{width:100%;min-width:0;accent-color:var(--accent)}
+.sound output{color:var(--accent)}
+.sound button{grid-column:2;grid-row:1/3;font-size:12px;padding:8px;margin-top:10px}

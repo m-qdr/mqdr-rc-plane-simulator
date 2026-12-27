@@ -21,8 +21,10 @@ function pollDevices(){
 }
 $('controller').onchange=e=>{padIndex=e.target.value===''?null:Number(e.target.value);keyboardThrottle=0;if(running)pause('Устройство изменено')};
 window.addEventListener('gamepadconnected',pollDevices);window.addEventListener('gamepaddisconnected',pollDevices);
-function pause(msg='Пауза'){running=false;$('overlay').hidden=false;$('start').textContent=sim.finished?'Начать заново':'Продолжить';$('game-state').textContent=msg;$('pause').textContent='▶';key.clear()}
-function play(){if(sim.finished)reset();running=true;last=0;$('overlay').hidden=true;$('pause').textContent='Ⅱ';$('game-state').textContent='В полёте';canvas.focus({preventScroll:true})}
+const effects=createEffects($('volume'),$('mute'),$('level'));
+for(const id of ['volume','mute'])$(id).addEventListener('pointerup',()=>{if(running)requestAnimationFrame(()=>canvas.focus({preventScroll:true}))});
+function pause(msg='Пауза'){running=false;effects.setActive(false);$('overlay').hidden=false;$('start').textContent=sim.finished?'Начать заново':'Продолжить';$('game-state').textContent=msg;$('pause').textContent='▶';key.clear()}
+function play(){if(sim.finished)reset();running=true;effects.setActive(true);last=0;$('overlay').hidden=true;$('pause').textContent='Ⅱ';$('game-state').textContent='В полёте';canvas.focus({preventScroll:true})}
 function reset(){sim=G.initial($('place').value,$('model').value,$('mode').value);keyboardThrottle=0;pause('Готов к полёту');$('start').textContent='Начать полёт'}
 const views={chase:'Chase · сзади',fpv:'FPV · из кабины',los:'LOS · с земли'};
 function camera(){
@@ -44,6 +46,14 @@ $('start').onclick=play;$('reset').onclick=reset;$('camera').onclick=camera;$('p
 window.addEventListener('keydown',e=>{if(/INPUT|SELECT|BUTTON|TEXTAREA/.test(e.target.tagName))return;if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','KeyC','KeyA','KeyD','KeyW','KeyS','KeyR'].includes(e.code)){e.preventDefault();if(!e.repeat&&e.code==='Space'){running?pause():play();return}if(!e.repeat&&e.code==='KeyC'){camera();return}if(!e.repeat&&e.code==='KeyR'){reset();return}key.add(e.code)}});
 window.addEventListener('keyup',e=>key.delete(e.code));window.addEventListener('blur',()=>{key.clear();if(running)pause()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)pause()});
+const invertKeys=$('keyboard-invert');
+try{invertKeys.checked=localStorage.getItem('rcfield-keyboard-invert')==='true'}catch{}
+invertKeys.onchange=()=>{
+ try{localStorage.setItem('rcfield-keyboard-invert',String(invertKeys.checked))}catch{}
+ const hint=document.querySelector('.start p:last-of-type');
+ hint.textContent=hint.textContent.replace(/[↑↓]/,invertKeys.checked?'↓':'↑');
+ if(running)canvas.focus({preventScroll:true});
+};
 const pressed=k=>key.has(k)?1:0;
 function getControls(dt){const p=pads().find(i=>i.index===padIndex);
  $('connection').textContent=p?'USB · '+(p.id||'Джойстик'):'Аппаратура не подключена';$('connection').classList.toggle('active',!!p);
@@ -51,7 +61,7 @@ function getControls(dt){const p=pads().find(i=>i.index===padIndex);
  if(p){if($('raw-panel').open) $('raw-axes').textContent=Array.from(p.axes,(v,i)=>'Axis '+i+': '+(Number.isFinite(v)?v.toFixed(2):'—')).join('  ·  ');return G.controls(p.axes,input)}
  $('raw-axes').textContent='Нет данных';
  if(running)keyboardThrottle=G.clamp(keyboardThrottle+(pressed('KeyW')-pressed('KeyS'))*dt*.55,0,1);
- return {roll:pressed('ArrowRight')-pressed('ArrowLeft'),pitch:pressed('ArrowUp')-pressed('ArrowDown'),yaw:pressed('KeyD')-pressed('KeyA'),throttle:keyboardThrottle};
+ return {roll:pressed('ArrowRight')-pressed('ArrowLeft'),pitch:(pressed('ArrowUp')-pressed('ArrowDown'))*(invertKeys.checked?-1:1),yaw:pressed('KeyD')-pressed('KeyA'),throttle:keyboardThrottle};
 }
 function monitor(c){
  $('battery').textContent=Math.ceil(sim.battery);
@@ -73,7 +83,7 @@ function setup(){
 
  document.querySelector('.start h2').textContent=title('model');
  document.querySelector('.eyebrow').textContent=$('place').selectedOptions[0].textContent;
- document.querySelector('.start p:last-of-type').textContent='W — разгон, ↑ — поднять нос. '+(sim.place==='hall'?'Для зала выбери «Мяту». После взлёта снизь газ и начни разворот.':'Для поворота плавно накрени самолёт.');
+ document.querySelector('.start p:last-of-type').textContent='W — разгон, '+(invertKeys.checked?'↓':'↑')+' — поднять нос. '+(sim.place==='small'?'Зал 28 × 16 м, потолок 7 м. Выбери «Мяту» и начинай поворот сразу после взлёта.':sim.place==='hall'?'Для зала выбери «Мяту». После взлёта снизь газ и начни разворот.':'Для поворота плавно накрени самолёт.');
 }
 $('place').onchange=$('model').onchange=setup;
 setup();
@@ -84,5 +94,5 @@ function draw(dt){
  previous=signature;
  if(running)$('game-state').textContent=sim.crashed?'Падение':!sim.battery?'АКБ разряжена':sim.ground?'На земле':sim.stall?'Малая скорость':'В полёте';
 }
-function frame(t){let dt=last?Math.min(.05,(t-last)/1000):0;last=t;pollDevices();let c=getControls(dt);if(running){G.step(sim,c,dt);if(sim.finished)pause('Полёт окончен')}monitor(c);draw(dt);requestAnimationFrame(frame)}
+function frame(t){let dt=last?Math.min(.05,(t-last)/1000):0;last=t;pollDevices();let c=getControls(dt);if(running){const falling=sim.crashed;G.step(sim,c,dt);effects.update(sim,!falling&&sim.crashed);if(sim.finished)pause('Полёт окончен')}monitor(c);draw(dt);requestAnimationFrame(frame)}
 requestAnimationFrame(frame);

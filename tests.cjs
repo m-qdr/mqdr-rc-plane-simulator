@@ -97,3 +97,35 @@ for(let i=0;i<360&&!fall.finished;i++){
 assert.ok(bounce&&slide&&fall.finished&&fall.bank!==0&&fall.z<58.9);
 assert.equal(g.initial().battery,100);
 console.log('PASS: span, power, battery drain, depletion, rebound, slide and stop');
+
+assert.equal(g.initial('hall').z,-49);
+assert.deepEqual(g.smallHall.observer,[7.35,-13.3]);
+assert.deepEqual(g.smallHall.eye,[7,1.67,-12.9]);
+for(const model of sizes){
+ const start=g.initial('small',model);
+ assert.equal(start.z,-10.5);
+ g.step(start,{},.01);
+ assert.ok(!start.crashed);
+ for(const [axis,limit] of [['x',8-g.models[model].span/2],['z',14-1.81*g.scale(model)],['y',7-.87*g.scale(model)]]){
+  for(const sign of axis==='y'?[1]:[-1,1]){
+   const a=Object.assign(g.initial('small',model),{y:2,z:0,ground:false,[axis]:sign*(limit-.01)});
+   g.step(a,{},0);assert.ok(!a.crashed);
+   a[axis]=sign*(limit+.01);
+   g.step(a,{},0);assert.ok(a.crashed);assert.equal(a[axis],sign*limit);
+   for(let i=0;i<200&&!a.finished;i++){
+    g.step(a,{},.025);
+    assert.ok(Math.abs(a.x)<8&&Math.abs(a.z)<14&&a.y<7);
+   }
+   assert.ok(a.finished);
+  }
+ }
+}
+for(const [axis,limit] of [['x',36],['z',59],['y',23]]){
+ const a=Object.assign(g.initial('hall'),{ground:false,y:2,[axis]:limit});
+ g.step(a,{},0);assert.ok(!a.crashed);
+ a[axis]+=.01;g.step(a,{},0);assert.ok(a.crashed);
+}
+const indoor=g.initial('small','moth');
+fly(indoor,{throttle:1,pitch:.5},210);
+assert.ok(!indoor.ground&&indoor.y>g.clearance('moth'));
+console.log('PASS: both halls, start, corner, wing clearance, ceiling and indoor takeoff');

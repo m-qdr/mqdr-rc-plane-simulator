@@ -11,15 +11,29 @@
   };
   const scale=model=>models[model].span/(2*models[model].half);
   const clearance=model=>.85*scale(model);
+  const smallHall={x:8,z:14,height:7,start:-10.5,observer:[7.35,-13.3],eye:[7,1.67,-12.9]};
+  // Project the aircraft's local bounding box onto the three room axes.
+  function confineSmall(s){
+    const {sin,cos,abs}=Math,h=s.heading,b=s.bank,p=s.pitch;
+    const wing=models[s.model].span/2,k=scale(s.model);
+    const extent=(r,u,f)=>wing*abs(r*cos(b)-u*sin(b))+k*(.87*abs(u*cos(b)+r*sin(b))+1.81*abs(f));
+    const x=smallHall.x-extent(cos(h),-sin(h)*sin(p),sin(h)*cos(p));
+    const z=smallHall.z-extent(-sin(h),-cos(h)*sin(p),cos(h)*cos(p));
+    const y=smallHall.height-extent(0,cos(p),sin(p));
+    const hit=abs(s.x)>=x||abs(s.z)>=z||s.y>=y;
+    s.x=clamp(s.x,-x,x);s.z=clamp(s.z,-z,z);s.y=Math.min(s.y,y);
+    return hit;
+  }
   // World coordinates are shared with the renderer.
   const buildings=[];
   for(const side of [-1,1]) for(let row=0;row<4;row++) for(let i=-6;i<=6;i++)
     buildings.push({x:side*(42+row*48),z:i*46,w:22+4*(i*i%3),d:24,h:12+(i*i*13+row*17+side*7)%58});
   const initial=(place='field',model='breeze',mode='angle')=>({
-    place,model,mode,x:0,y:clearance(model),battery:100,finished:false,z:place==='hall'?-49:-85,heading:0,bank:0,pitch:0,
+    place,model,mode,x:0,y:clearance(model),battery:100,finished:false,z:place==='small'?smallHall.start:place==='hall'?-49:-85,heading:0,bank:0,pitch:0,
     speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,turn:0,vy:0,spin:0,stall:false
   });
   function collision(s){
+    if(s.place==='small')return confineSmall(s);
     if(s.place==='hall')return Math.abs(s.x)>36||Math.abs(s.z)>59||s.y>23;
     return s.place==='city'&&buildings.some(b=>s.y<b.h+.7&&Math.abs(s.x-b.x)<b.w/2+1&&Math.abs(s.z-b.z)<b.d/2+1);
   }
@@ -48,6 +62,7 @@
     }
     s.speed=Math.hypot(s.vx,s.vz);
     s.bank+=s.rollRate*dt;s.pitch+=s.pitchRate*dt;
+    if(s.place==='small')confineSmall(s);
     s.rollRate*=damping;s.pitchRate*=damping;
     if(slide){
       s.bank+=(.25-s.bank)*(1-Math.exp(-6*dt));
@@ -106,6 +121,6 @@
     if(!s.crashed&&(collision(s)||Math.hypot(s.x,s.z)>1500||s.y>350))impact(s,true);
     return s;
   }
-  const game={clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance};
+  const game={clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,smallHall};
   if(typeof module==='object')module.exports=game;else root.RCGame=game;
 })(globalThis);

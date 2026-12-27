@@ -15,12 +15,59 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   for(let i=0;i<40;i++){if(await ev('document.readyState==="complete" && !!window.RCGame'))break;await wait(100)}
   assert.equal(await ev('typeof navigator.getGamepads'),'function');
   assert.equal(await ev('isSecureContext'),true);
+  // Isolate from any real HID device the host exposes on first activation.
+  await ev("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});pollDevices();$('controller').value='';$('controller').dispatchEvent(new Event('change'))");
+  assert.ok(await ev('!effects.context'));
+  const point=await ev("(()=>{const b=$('start').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()");
+  for(const type of ['mousePressed','mouseReleased'])await cdp('Input.dispatchMouseEvent',{type,...point,button:'left',clickCount:1});
+  async function state(expected){
+   for(let i=0;i<30;i++){
+    if(await ev('effects.context?.state')===expected)return;
+    await wait(60);
+   }
+   assert.equal(await ev('effects.context?.state'),expected);
+  }
+  await state('running');
+  await ev(`keyboardThrottle=.8;$('volume').value=23;$('volume').dispatchEvent(new Event('input'));
+    window.scopeNode=effects.context.createAnalyser();effects.output.disconnect();effects.output.connect(scopeNode).connect(effects.context.destination)`);
+  await wait(350);
+  assert.ok(await ev('Math.abs(effects.output.gain.value-.23)<.01'));
+  let audible=false;
+  for(let i=0;i<30&&!audible;i++){
+    await wait(80);
+    audible=await ev('(()=>{const a=new Float32Array(2048);scopeNode.getFloatTimeDomainData(a);return a.some(x=>Math.abs(x)>.001)})()');
+  }
+  assert.ok(audible);
+  await ev("$('mute').click()");await state('suspended');
+  assert.ok(await ev("effects.output.gain.value===0&&JSON.parse(localStorage.getItem('rcfield-sound-v1')).muted"));
+  await ev("$('mute').click()");await state('running');
+  await ev("$('pause').click()");await state('suspended');
+  await ev("$('start').click()");await state('running');
+  await ev("window.dispatchEvent(new Event('blur'))");await state('suspended');
+  await ev("$('start').click()");await state('running');
+  await ev("$('reset').click()");await state('suspended');
+  assert.equal(await ev("JSON.parse(localStorage.getItem('rcfield-sound-v1')).level"),23);
+  console.log('PASS Chrome: gesture, audio signal, gain, mute, storage, pause, blur, reset');
+  async function pitchKeys(){
+    return ev(`['ArrowUp','ArrowDown'].map(code=>{
+      window.dispatchEvent(new KeyboardEvent('keydown',{code}));
+      const pitch=getControls(0).pitch;
+      window.dispatchEvent(new KeyboardEvent('keyup',{code}));
+      return pitch;
+    })`);
+  }
+  assert.deepEqual(await pitchKeys(),[1,-1]);
+  await ev("$('keyboard-invert').click()");
+  assert.deepEqual(await pitchKeys(),[-1,1]);
+  assert.equal(await ev("localStorage.getItem('rcfield-keyboard-invert')"),'true');
+  console.log('PASS Chrome: keyboard pitch mapping in both directions');
   const frames=new Set();
-  for(const [place,model] of [['hall','moth'],['city','dart'],['field','breeze']]){
+  for(const [place,model] of [['hall','moth'],['small','moth'],['city','dart'],['field','breeze']]){
     await ev(`$('place').value="${place}";$('model').value="${model}";$('place').dispatchEvent(new Event('change'))`);
     assert.equal(await ev('sim.place+"/"+sim.model'),place+'/'+model);
     await ev("$('start').click()");
     await wait(350);
+    assert.equal(await ev('effects.voice.type'),{moth:'triangle',dart:'sawtooth',breeze:'sine'}[model]);
     const pixels=await ev(`(()=>{
       render(sim,view);
       const gl=canvas.getContext('webgl'),bytes=new Uint8Array(4),samples=[];
@@ -36,7 +83,9 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
       const gl=canvas.getContext('webgl'),w=canvas.width,h=canvas.height;
       const buf=new Uint8Array(w*h*4),results=[];
       const older=new Uint8Array(w*h),prior=new Uint8Array(w*h);
-      sim.speed=5;keyboardThrottle=.35;
+      // In the compact court a 5 cm stripe crosses a pixel in a single
+      // slow software frame at 5 m/s. Limit travel to under half its width.
+      sim.speed=sim.place==='small'?.4:5;keyboardThrottle=.35;
       for(let i=0;i<12;i++){
         await new Promise(requestAnimationFrame);
         gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,buf);
@@ -59,6 +108,37 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
     assert.ok(report.every(r=>r[1]>50&&r[2]>1000&&!r[3]&&r[4]<.005*r[2]));
     const shadows=report.map(r=>r[1]);
     assert.ok(Math.min(...shadows)>.95*Math.max(...shadows));
+    if(place==='small'){
+      // Track the same painted court points as they move across the screen.
+      const checked=await ev(`(async()=>{
+        const gl=canvas.getContext('webgl'),p=gl.getParameter(gl.CURRENT_PROGRAM);
+        const uniform=k=>gl.getUniform(p,gl.getUniformLocation(p,k));
+        const w=canvas.width,h=canvas.height,buf=new Uint8Array(w*h*4);
+        const seen=new Map();let repeats=0,changes=0;
+        sim.speed=5;
+        for(let i=0;i<12;i++){
+          await new Promise(requestAnimationFrame);
+          gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,buf);
+          const eye=uniform('eye'),scale=uniform('scale');
+          for(const x of [-.8,-.55,.55,.8])for(const z of [-9.5,-9.25,-9,-8.75,-8.5,-8.35]){
+            const dot=k=>uniform(k).reduce((sum,c,j)=>sum+c*([x,0,z][j]-eye[j]),0);
+            const depth=dot('forward');
+            const u=Math.floor(w/2*(1+scale[0]*dot('right')/depth));
+            const v=Math.floor(h/2*(1+scale[1]*dot('up')/depth));
+            if(depth<.1||u<1||u>=w-1||v<1||v>=h-1)continue;
+            const id=x+','+z,red=buf[4*(v*w+u)];
+            if(seen.has(id)){
+              repeats++;
+              if(Math.abs(red-seen.get(id))>36)changes++;
+            }
+            seen.set(id,red);
+          }
+        }
+        return {repeats,changes};
+      })()`);
+      console.log('Small hall moving court samples',checked);
+      assert.ok(checked.repeats>30&&checked.changes===0);
+    }
     for(const mode of ['acro','angle']){
       await ev(`$('mode').value='${mode}';$('mode').dispatchEvent(new Event('change'))`);
       assert.equal(await ev('running && sim.mode'),mode);
@@ -79,6 +159,10 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
     })()`);
     assert.ok(eyes.every(r=>String(r[0])===String(eyes[0][0])));
     assert.ok(eyes.every(r=>String(r[2])===String(eyes[0][2])&&Math.abs(r[2][1]-1.55)<1e-5));
+    if(place==='small'){
+      assert.ok(eyes[0][0].every((v,i)=>Math.abs(v-[7,1.67,-12.9][i])<.001));
+      assert.ok(await ev("document.querySelector('.scene-foot span').textContent.includes('Малый зал')"));
+    }
     if(place==='hall')assert.ok(eyes[0][0][0]>34&&eyes[0][0][2]<-57);
     assert.notDeepEqual(eyes[0][1],eyes.at(-1)[1]);
     await ev("$('camera').click()");
@@ -101,18 +185,27 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
     assert.ok(mode==='acro'?Math.abs(bank-.75)<.001:bank<.7);
   }
   console.log('PASS Chrome: airborne ACRO holds bank, ANGLE levels, reset retains mode');
-  await ev(`$('start').click();Object.assign(sim,{battery:9,ground:false,y:.13,vy:-5,speed:9})`);
+  const impactPeak=await ev(`(async()=>{
+    $('start').click();Object.assign(sim,{battery:9,ground:false,y:.13,vy:-5,speed:9});
+    for(let i=0;i<12;i++){
+      await new Promise(requestAnimationFrame);
+      if(effects.impact.gain.value>0)return effects.impact.gain.value;
+    }
+    return 0;
+  })()`);
+  assert.ok(impactPeak>0);
   await wait(300);
   assert.ok(await ev("sim.crashed&&!sim.finished&&running&&sim.bank!==0&&$('battery').textContent==='9'"));
   for(let i=0;i<100&&await ev('running');i++)await wait(100);
+  await state("suspended");
   assert.ok(await ev("sim.finished&&!running&&!$('overlay').hidden"));
   await ev("$('start').click()");
   await wait(200);
   assert.ok(await ev("!sim.crashed&&$('battery').textContent==='100'"));
   await ev("$('reset').click()");
   console.log('PASS Chrome: crash animation, battery HUD and restart');
-  assert.equal(frames.size,3);
-  console.log('PASS Chrome: three distinct WebGL scenes and aircraft selections');
+  assert.equal(frames.size,4);
+  console.log('PASS Chrome: four distinct WebGL scenes and aircraft selections');
   await ev('document.getElementById("start").click()');assert.equal(await ev('document.getElementById("overlay").hidden'),true);
   assert.equal(await ev('document.activeElement.id'),'scene');
   await ev('window.dispatchEvent(new KeyboardEvent("keydown",{code:"KeyW",bubbles:true}))');await wait(700);
@@ -121,6 +214,11 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   assert.match(await ev('document.getElementById("camera").textContent'),/FPV/);
   await ev('document.getElementById("reset").click()');assert.equal(await ev('document.getElementById("overlay").hidden'),false);
   await ev('window.mockPad={id:"Mock USB Joystick",index:0,axes:[.5,-.4,.2,-1]};Object.defineProperty(navigator,"getGamepads",{configurable:true,value:()=>[window.mockPad]})');await wait(250);
+  assert.deepEqual(await pitchKeys(),[.4,.4]);
+  await ev("$('keyboard-invert').click()");
+  assert.deepEqual(await pitchKeys(),[.4,.4]);
+  assert.equal(await ev('input.pitch.invert'),true);
+  console.log('PASS Chrome: USB pitch independent from keyboard inversion');
   assert.equal(await ev('document.getElementById("controller").value'),'0');
   assert.equal(await ev('document.getElementById("power").textContent'),'100');
   await ev('document.getElementById("start").click()');await wait(200);
@@ -128,6 +226,10 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   assert.match(await ev('document.getElementById("game-state").textContent'),/отключилась/);
   await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});await wait(200);
   assert.ok(await ev('document.documentElement.scrollWidth <= innerWidth+1'));
+  await ev("$('keyboard-invert').click();$('mute').click()");
+  await cdp('Page.reload');
+  await wait(700);
+  assert.ok(await ev("invertKeys.checked&&$('volume').value==='23'&&$('mute').getAttribute('aria-pressed')==='true'&&!effects.context"));
   assert.deepEqual(errors,[]);
   console.log('PASS Chrome: local secure context, Gamepad API, keyboard, camera, mock USB pad, disconnect, mobile width and no JS exceptions');
  }finally{ws?.close();child.kill();await wait(400);fs.rmSync(root,{recursive:true,force:true})}
