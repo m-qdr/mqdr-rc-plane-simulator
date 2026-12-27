@@ -1,0 +1,43 @@
+ACRO local input yaw 0.001133 0.001133 0.001133 0.001132 0.001133 0.001133 0.001133 0.001133 0.001133 0.001133 0.001133
+ACRO local input pitch 0.008157 0.008157 0.008157 0.008157 0.008157 0.008157 0.008157 0.008157 0.008157 0.008157 0.008157
+ACRO local input roll 0.012084 0.012084 0.012084 0.012089 0.012084 0.012084 0.012084 0.01208 0.012084 0.012085 0.012084
+PASS Chrome: gesture, audio signal, gain, mute, storage, pause, blur, reset
+PASS Chrome: keyboard pitch mapping in both directions
+moth peak 0.420 RMS 0.0000 0.0205 0.0541 0.0978 0.0972 0.0960 0.0147 0.0971 0.0003 0.0978 0.0001 0.0000 blade Hz 332 overtone 0.71
+ruby peak 0.427 RMS 0.0000 0.0191 0.0498 0.0899 0.0910 0.0903 0.0137 0.0899 0.0003 0.0910 0.0001 0.0000 blade Hz 292 overtone 0.75
+breeze peak 0.432 RMS 0.0000 0.0205 0.0549 0.0993 0.0993 0.0984 0.0150 0.0981 0.0003 0.0998 0.0001 0.0000 blade Hz 244 overtone 0.60
+dart peak 0.437 RMS 0.0000 0.0172 0.0463 0.0839 0.0825 0.0832 0.0127 0.0817 0.0003 0.0831 0.0001 0.0000 blade Hz 198 overtone 0.82
+glider peak 0.493 RMS 0.0000 0.0229 0.0620 0.1121 0.1113 0.1095 0.0168 0.1100 0.0003 0.1118 0.0001 0.0000 blade Hz 172 overtone 0.56
+PASS Chrome: soft/hard floor knocks then silence [ 0.0752522423863411, 0.44336673617362976, 0 ]
+Chrome Moth keyboard flight {
+  takeoff: 2.3577385502839836,
+  cruise: 4.185798433270967,
+  held: 4.186994438270617,
+  fast: 13.03360173857646,
+  slow: 9.183545442011454,
+  flying: true
+}
+Chrome frames (ms) field high 117,100,100,83,83,83,83,83,83,83,67,83,83
+Chrome frames (ms) city medium 83,67,67,67,50,67,50,50,67,50,67,67,50
+Chrome frames (ms) hall low 17,17,17,33,17,17,33,17,17,33,17,17,33
+Chrome frames (ms) small medium 17,50,17,67,17,17,67,33,17,17,33,67,17
+PASS Chrome: graphics options survive reload
+hall shadow samples 234,234,234,234,234,234,234,234,234,234,234,234 peak reversal fraction 0.0015458937198067632
+small shadow samples 234,234,234,234,234,234,234,234,234,234,234,234 peak reversal fraction 0.0001518288474810214
+Small hall moving court samples { repeats: 204, changes: 0 }
+city shadow samples 4598,4598,4598,4598,4598,4598,4598,4598,4598,4598,4598,4598 peak reversal fraction 0.000041407867494824014
+field shadow samples 916,916,916,916,916,916,916,916,916,916,916,916 peak reversal fraction 0.00017943409247757073
+PASS Chrome: Chase pitch up.y near wrap [ '-0.941', '-0.955', '-0.967', '-0.978', '-0.986' ]
+PASS Chrome: Chase roll up.y near wrap [ '-0.933', '-0.953', '-0.969', '-0.981', '-0.988' ]
+Chase response {
+  fast: 0.14820373535155684,
+  half: 0.09965789794921309,
+  settled: 0.0000027465820255923035,
+  delay: 0.23207178082141983,
+  end: 0.00005594804849251567
+}
+PASS Chrome: airborne ACRO holds bank, ANGLE levels, reset retains mode
+PASS Chrome: crash animation, battery HUD and restart
+PASS Chrome: four distinct WebGL scenes and aircraft selections
+PASS Chrome: USB pitch independent from keyboard inversion
+PASS Chrome: local secure context, Gamepad API, keyboard, camera, mock USB pad, disconnect, mobile width and no JS exceptions
