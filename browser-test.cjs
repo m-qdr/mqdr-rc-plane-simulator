@@ -43,6 +43,21 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   assert.ok(await ev("touch.checked&&sticks.hidden&&!virtual.throttle"));
   await ev("$('touch-mode').click();Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]})");
   console.log('PASS Chrome: multitouch, throttle hold, cancel, blur and reload');
+  assert.ok(await ev(`(()=>{
+   const bt={id:'Bluetooth Gamepad',connected:true,index:4,axes:[-.6,.7,.1,1]};
+   Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[null,bt]});
+   pollDevices();$('touch-mode').click();
+   if(!touch.checked||padIndex!==null)return false;
+   $('controller').value='4';$('controller').dispatchEvent(new Event('change'));
+   $('start').click();
+   const ok=!touch.checked&&sticks.hidden&&getControls(0).roll<0&&getControls(0).pitch<0&&
+    $('connection').textContent.includes(bt.id)&&JSON.parse(localStorage.getItem(settingsKey)).device===bt.id;
+   bt.connected=false;pollDevices();
+   const stopped=!running&&padIndex===null&&$('pad-status').textContent.includes('не подключён');
+   $('use-keys').click();$('reset').click();
+   return ok&&stopped;
+  })()`));
+  console.log('PASS Chrome: simulated system Bluetooth gamepad selection, axes, preference, disconnect');
   if(process.argv.includes('--touch-only'))return;
   assert.equal(await ev(`(()=>{
     const gl=document.querySelector('canvas').getContext('webgl'),upload=gl.bufferData;

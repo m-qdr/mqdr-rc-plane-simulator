@@ -48,3 +48,5 @@ body.expanded{overflow:hidden}
 #sticks:not([hidden])~.charge{bottom:34px;right:50%;transform:translateX(50%);white-space:nowrap;padding:2px 7px;font-size:10px}
 #sticks:not([hidden])~.charge b{font-size:12px}
 @media(max-width:550px){#sticks:not([hidden])~.charge{top:58px;bottom:auto;right:12px;transform:none}}
+#connection{max-width:min(85vw,310px);overflow:hidden;text-overflow:ellipsis}
+#pad-status{overflow-wrap:anywhere}

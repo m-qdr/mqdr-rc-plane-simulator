@@ -91,7 +91,7 @@ touch.onchange=()=>{
  if(running)pause('Устройство изменено');
  refreshPitch();save();
 };
-let preferredId=touch.checked?null:preferences.device,activeId=null;
+let padUnavailable=false,preferredId=touch.checked?null:preferences.device,activeId=null;
 function save(){
  // Persist only explicit preferences. Flight state and Gamepad indices are transient.
  const data={touch:touch.checked,weather:$('weather').value,wind:$('wind').value,quality:$('quality').value,shadows:$('shadows').checked,place:$('place').value,model:$('model').value,mode:$('mode').value,view,
@@ -102,7 +102,7 @@ function save(){
 function refreshPitch(){
  if(!running)clearSticks();
  const keyboard=padIndex===null&&!touch.checked;
- controlHint();
+ controlHint();deviceStatus();
  $('controller').options[0].text=touch.checked?'Экранные стики':'Клавиатура';
  for(const el of document.querySelectorAll('#axes select,#axes label,#defaults,#raw-panel,#use-keys'))el.hidden=padIndex===null;
  $('use-keys').hidden=keyboard;
@@ -123,7 +123,7 @@ invertKeys.onchange=()=>changeKeyboardPitch(invertKeys.checked);
 const names={roll:'Крен',pitch:'Тангаж',yaw:'Рыскание',throttle:'Газ'};
 
 function buildAxes(){
- $('axes').replaceChildren();for(const k of Object.keys(input)){const el=document.createElement('div');el.className='axis';el.innerHTML='<div class="axis-top"><span class="axis-name">'+names[k]+'</span><select aria-label="Ось: '+names[k]+'"></select><label><input type="checkbox" aria-label="Инверсия: '+names[k]+'"> Инв. USB</label></div><div class="axis-track"><i></i></div><span class="axis-text">0%</span>';el.dataset.axis=k;
+ $('axes').replaceChildren();for(const k of Object.keys(input)){const el=document.createElement('div');el.className='axis';el.innerHTML='<div class="axis-top"><span class="axis-name">'+names[k]+'</span><select aria-label="Ось: '+names[k]+'"></select><label><input type="checkbox" aria-label="Инверсия: '+names[k]+'"> Инв.</label></div><div class="axis-track"><i></i></div><span class="axis-text">0%</span>';el.dataset.axis=k;
  const select=el.querySelector('select');for(let i=0;i<32;i++){const opt=document.createElement('option');opt.value=i;opt.textContent='Axis '+i;select.append(opt)}select.value=input[k].axis;select.onchange=()=>{input[k].axis=Number(select.value);save()};const inv=el.querySelector('input');inv.checked=input[k].invert;inv.onchange=()=>{
   if(padIndex===null)return;
   input[k].invert=inv.checked;save();
@@ -132,10 +132,24 @@ function buildAxes(){
  refreshPitch();
 }
 buildAxes();$('defaults').onclick=()=>{input=G.defaults();buildAxes();save()};
-function pads(){try{return Array.from(navigator.getGamepads?.()||[]).filter(Boolean)}catch{return []}}
+function pads(){
+ try{
+  const list=Array.from(navigator.getGamepads()).filter(p=>p&&p.connected!==false);
+  padUnavailable=false;
+  return list;
+ }catch{padUnavailable=true;return []}
+}
+function deviceStatus(){
+ const count=$('controller').options.length-1;
+ const message=padUnavailable?'Gamepad API недоступен':padIndex!==null?'Геймпад · '+(activeId||'подключён'):
+  count?'Доступно геймпадов: '+count:'Геймпад не подключён';
+ $('connection').textContent=message;
+ $('connection').classList.toggle('active',padIndex!==null);
+ $('pad-status').textContent=padIndex!==null?'Подключён · '+(activeId||'Геймпад'):message;
+}
 let deviceSignature=null;
 function pollDevices(){
- const list=pads(),sig=JSON.stringify(list.map(p=>[p.index,p.id]));
+ const list=pads(),sig=JSON.stringify([padUnavailable,list.map(p=>[p.index,p.id])]);
  if(sig===deviceSignature)return;
  deviceSignature=sig;
  const matches=preferredId?list.filter(p=>p.id===preferredId):[];
@@ -202,8 +216,7 @@ window.addEventListener('keyup',e=>key.delete(e.code));window.addEventListener('
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)pause()});
 const pressed=k=>key.has(k)?1:0;
 function getControls(dt){const p=pads().find(i=>i.index===padIndex&&i.id===activeId);
- $('connection').textContent=p?'USB · '+(p.id||'Джойстик'):'Аппаратура не подключена';$('connection').classList.toggle('active',!!p);
- $('axis-info').textContent=p?'Доступно осей: '+p.axes.length+'. Двигай стиками и выбери соответствующую ось.':'Настройки осей сохраняются в браузере. Подключи джойстик для проверки.';
+ $('axis-info').textContent=p?'Доступно осей: '+p.axes.length+'. Двигай стиками и выбери соответствующую ось.':touch.checked?'Активны экранные стики.':'Настройки осей сохраняются в браузере. Подключи джойстик для проверки.';
  if(p){if($('raw-panel').open) $('raw-axes').textContent=Array.from(p.axes,(v,i)=>'Axis '+i+': '+(Number.isFinite(v)?v.toFixed(2):'—')).join('  ·  ');return G.controls(p.axes,input)}
  $('raw-axes').textContent='Нет данных';
  if(touch.checked)return {...virtual};
