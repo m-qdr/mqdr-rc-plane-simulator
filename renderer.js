@@ -97,7 +97,7 @@ function createScene(canvas){
      c*=.94+.22*(a.r-.5)+.28*(grit-.5)+.12*(a.b-.5);
      c+=vec3(.15,.115,.08)*pow(max(0.,dot(normalize(ray),normalize(vec3(.42,-.22,1.)))),18.);
    }
-   if(detail>1.5){
+   if(detail>1.5&&dist<75.){
      float nearFade=1.-smoothstep(12.,55.,dist);
      float extra=step(2.5,detail);
 
@@ -166,6 +166,7 @@ function createScene(canvas){
    return mix(c,vec3(.8,.9,1.),.32*(1.-smoothstep(0.,1.2,d.x))*(1.-smoothstep(0.,10.,d.y)));
  }
  void main(){
+   if(layer==2.){gl_FragColor=vec4(tint,opacity);return;}
    vec3 v=normalize(ray);
    float dist=1./gl_FragCoord.w;
    if(tint.r<0.){
@@ -191,6 +192,12 @@ function createScene(canvas){
        c=mix(vec3(.18,.64,.71),vec3(.94,1.,1.),core);
        c+=.13*streak+.24*smoothstep(.85,1.,uv.y);
        c+=.13*sin(uv.x*34.+foam.g)*foam.r;
+       if(detail>1.5){
+         float strands=texture2D(grain,flow*vec2(1.84,.38)+vec2(.05*foam.r,ticks*.51)).g;
+         float veil=smoothstep(.15,.71,strands)*smoothstep(.0,.13,min(uv.x,1.-uv.x));
+         c=mix(c*vec3(.65,.89,.97),vec3(.94,1.,.99),veil*.77);
+         c+=vec3(.23,.21,.15)*smoothstep(.72,.99,uv.y+.08*foam.b);
+       }
      }else{
        vec2 flow=p.xz+vec2(.14*sin(p.z*3.+ticks*2.),ticks*.81);
        vec3 ripple=texture2D(grain,flow*vec2(.21,.78)).rgb;
@@ -203,10 +210,23 @@ function createScene(canvas){
        c+=vec3(.41,.69,.75)*smoothstep(.5,.92,ripple.b)*(.22+light);
        c+=.12*shore+.17*light;
        c=mix(c,vec3(.65,.81,.68),smoothstep(.89,1.,shore+.14*(ripple.g-.5)));
+       if(detail>1.5){
+         // Stylized sky reflection breaks across the current at grazing angles.
+         float grazing=pow(1.-clamp(abs(v.y),0.,1.),3.);
+         vec2 uvWave=p.xz*vec2(.062,.37)+vec2(ticks*.08,-ticks*.22);
+         float crest=texture2D(grain,uvWave+.09*ripple.rg).g;
+         float sun=smoothstep(.48,.77,crest+.12*(ripple.b-.5));
+         c=mix(c,vec3(.64,.86,.91),grazing*(.21+.46*sun));
+         c+=vec3(1.,.91,.71)*sun*sun*(.055+.42*light);
+         if(detail>2.5){
+           float lace=texture2D(grain,uvWave*2.1+vec2(.2,ticks*.34)).g;
+           c+=vec3(.68,.86,.86)*smoothstep(.68,.87,lace)*(.2+.71*shore);
+         }
+       }
        if(castEnabled>.5)c*=1.-.39*texture2D(occlusion,p.xz/640.+.5).a;
      }
    }else if(layer==1.&&(detail>0.||indoor>2.))c=surface(c,p.xz,dist);
-   if(layer==2.){gl_FragColor=vec4(c,opacity);return;}
+
    #ifdef HAS_NORMALS
    if(layer==3.||layer==0.){
      vec3 normal=normalize(cross(dFdx(ray),dFdy(ray)));
@@ -244,7 +264,7 @@ function createScene(canvas){
    }
    #endif
    if(layer==0.&&(tint.r<1.9||mat>.5)){
-     if(detail>1.5&&mat>.5){
+     if(detail>1.5&&mat>.5&&dist<110.){
        float fine=1.-smoothstep(25.,110.,dist);
        vec2 wall=vec2(p.x+p.z,p.y);
        if(mat<1.5){
@@ -312,6 +332,10 @@ function createScene(canvas){
    }
    if(indoor<.5){
      float mist=1.-exp(-max(0.,dist-10.)*.0025);
+     if(detail>1.5&&weather<.5&&layer==0.){
+       float sunward=max(0.,dot(v,normalize(vec3(.42,.24,1.))));
+       c+=vec3(.145,.086,.033)*sunward*sunward*smoothstep(2.,60.,dist);
+     }
      if(detail>1.5&&jade<.5){
        mist=1.-exp(-max(0.,dist-12.)*.0035);
        c+=vec3(.18,.09,.018)*pow(max(0.,dot(v,normalize(vec3(.42,.24,1.)))),12.)*smoothstep(6.,105.,dist);
@@ -408,7 +432,7 @@ function createScene(canvas){
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
   const ext=gl.getExtension('EXT_texture_filter_anisotropic');
-  if(ext)gl.texParameterf(gl.TEXTURE_2D,ext.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(4,gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  if(ext)gl.texParameterf(gl.TEXTURE_2D,ext.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(2,gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
   gl.uniform1i(uniform('materials'),2);gl.activeTexture(gl.TEXTURE0);
  }
  function buildNoise(){

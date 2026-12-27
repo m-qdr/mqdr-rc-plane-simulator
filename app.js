@@ -257,10 +257,10 @@ function resize(){
  const r=canvas.getBoundingClientRect(),quality=$('quality').value;
  const native=window.devicePixelRatio||1;
  W=r.width;H=r.height;
- dpr=Math.min(2,native*({low:.7,medium:1,high:1.35,ultra:1.6}[quality]));
+ dpr=Math.min(2,native*({low:.7,medium:1,high:1.35,ultra:1.45}[quality]));
  let hint=normalHint;
  if(quality==='ultra'){
-  const budget=Math.sqrt(3800000/Math.max(1,W*H));
+  const budget=Math.sqrt(3200000/Math.max(1,W*H));
   dpr=Math.min(dpr,budget,4096/Math.max(1,W,H))*resolutionFactor;
   hint='Улучшенные материалы и тени. Адаптивное разрешение · '+Math.round(W*dpr)+' × '+Math.round(H*dpr)+'.';
  }
@@ -272,10 +272,10 @@ function resize(){
 // Use raw frame intervals only for graphics. Keep the selected preset and physics clock.
 function adaptResolution(ms){
  if(!running||$('quality').value!=='ultra'||ms<=0)return;
- slowFrames=ms>37?slowFrames+1:Math.max(0,slowFrames-2);
+ slowFrames=ms>37?slowFrames+(ms>80?3:1):Math.max(0,slowFrames-2);
  fastFrames=ms<21?fastFrames+1:0;
- if(slowFrames<30&&fastFrames<240)return;
- const factor=G.clamp(resolutionFactor+(slowFrames>=30?-.15:.05),.55,1);
+ if(slowFrames<24&&fastFrames<240)return;
+ const factor=G.clamp(resolutionFactor+(slowFrames>=24?-.15:.05),.55,1);
  slowFrames=fastFrames=0;
  if(factor!==resolutionFactor){resolutionFactor=factor;resize()}
 }

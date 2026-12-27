@@ -64,6 +64,16 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
     const origin=await ev('performance.timeOrigin');await cdp('Page.reload');
     for(let i=0;i<100;i++){await wait(100);if(await ev(`performance.timeOrigin!==${origin}&&document.readyState==='complete'&&!!window.RCGame`))break}
     assert.equal(await ev("$('quality').value"),'ultra');
+    assert.ok(await ev(`(()=>{
+     const width=canvas.width;
+     $('start').click();
+     for(let i=0;i<40;i++)adaptResolution(100);
+     const reduced=canvas.width;
+     for(let i=0;i<240;i++)adaptResolution(16);
+     $('pause').click();
+     return reduced<canvas.width&&canvas.width<width&&$('quality').value==='ultra'&&
+       JSON.parse(localStorage.getItem(settingsKey)).quality==='ultra';
+    })()`),'adaptive resolution backs off and recovers without changing preference');
    }
    assert.deepEqual(errors,[]);return;
   }
@@ -102,7 +112,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
    await ev(`$('place').value='china';$('weather').value='clear';$('wind').value='0';
     $('place').dispatchEvent(new Event('change'));$('overlay').hidden=true;
     Object.assign(sim,{x:-10,y:21,z:-85,heading:-.39,pitch:-.04,bank:0,ground:false})`);
-   for(const level of ['low','medium','high']){
+   for(const level of ['low','medium','high','ultra']){
     await ev(`$('quality').value='${level}';$('quality').dispatchEvent(new Event('change'))`);
     await ev('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))');
     const clip=await ev("(()=>{const {x,y,width,height}=canvas.getBoundingClientRect();return {x,y,width,height,scale:.93}})()");
@@ -128,7 +138,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
    }
    assert.ok(await ev("sim.place==='china'&&!$('outside').hidden&&sim.weather==='clear'"));
    await ev("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});$('overlay').hidden=true;Object.assign(sim,{z:-60,y:8,ground:false})");
-   for(const quality of ['low','medium','high']){
+   for(const quality of ['low','medium','high','ultra']){
     await ev(`$('quality').value='${quality}';$('quality').dispatchEvent(new Event('change'))`);
     const frames=new Set();
     for(const camera of ['chase','fpv','los']){
@@ -179,7 +189,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
    await cdp('Page.reload');await wait(1100);
    assert.ok(await ev("sim.place==='hall'&&sim.model==='glider'&&$('outside').hidden&&!sim.wind&&$('place').selectedOptions[0].textContent==='Ангар для планеров'"));
    await ev("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});$('overlay').hidden=true;Object.assign(sim,{z:-43,y:6,heading:.22,bank:.13,ground:false})");
-   for(const quality of ['low','medium','high']){
+   for(const quality of ['low','medium','high','ultra']){
     await ev(`$('quality').value='${quality}';$('quality').dispatchEvent(new Event('change'))`);
     const frames=new Set();
     for(const camera of ['chase','fpv','los']){
@@ -223,7 +233,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
     })()`);
    }
    const diff=(a,b)=>a.map((row,i)=>+(row.reduce((sum,n,j)=>sum+Math.abs(n-b[i][j]),0)/row.length).toFixed(2));
-   for(const quality of ['low','medium','high']){
+   for(const quality of ['low','medium','high','ultra']){
     await select('quality',quality);
     for(const place of ['field','china','city']){
      await select('place',place);
