@@ -22,7 +22,7 @@ function pollDevices(){
 $('controller').onchange=e=>{padIndex=e.target.value===''?null:Number(e.target.value);keyboardThrottle=0;if(running)pause('Устройство изменено')};
 window.addEventListener('gamepadconnected',pollDevices);window.addEventListener('gamepaddisconnected',pollDevices);
 function pause(msg='Пауза'){running=false;$('overlay').hidden=false;$('start').textContent=sim.crashed?'Начать заново':'Продолжить';$('game-state').textContent=msg;$('pause').textContent='▶';key.clear()}
-function play(){if(sim.crashed)sim=G.initial();running=true;last=0;$('overlay').hidden=true;$('pause').textContent='Ⅱ';$('game-state').textContent='В полёте'}
+function play(){if(sim.crashed)sim=G.initial();running=true;last=0;$('overlay').hidden=true;$('pause').textContent='Ⅱ';$('game-state').textContent='В полёте';canvas.focus({preventScroll:true})}
 function reset(){sim=G.initial();keyboardThrottle=0;pause('Готов к полёту');$('start').textContent='Начать полёт'}
 function camera(){fpv=!fpv;$('camera').textContent=fpv?'Вид: FPV':'Вид: сзади'}
 $('start').onclick=play;$('reset').onclick=reset;$('camera').onclick=camera;$('pause').onclick=()=>running?pause():play();
@@ -33,7 +33,8 @@ const pressed=k=>key.has(k)?1:0;
 function getControls(dt){const p=pads().find(i=>i.index===padIndex);
  $('connection').textContent=p?'USB · '+(p.id||'Джойстик'):'Аппаратура не подключена';$('connection').classList.toggle('active',!!p);
  $('axis-info').textContent=p?'Доступно осей: '+p.axes.length+'. Двигай стиками и выбери соответствующую ось.':'Настройки осей сохраняются в браузере. Подключи джойстик для проверки.';
- if(p)return G.controls(p.axes,input);
+ if(p){if($('raw-panel').open) $('raw-axes').textContent=Array.from(p.axes,(v,i)=>'Axis '+i+': '+(Number.isFinite(v)?v.toFixed(2):'—')).join('  ·  ');return G.controls(p.axes,input)}
+ $('raw-axes').textContent='Нет данных';
  if(running)keyboardThrottle=G.clamp(keyboardThrottle+(pressed('KeyW')-pressed('KeyS'))*dt*.55,0,1);
  return {roll:pressed('ArrowRight')-pressed('ArrowLeft'),pitch:pressed('ArrowUp')-pressed('ArrowDown'),yaw:pressed('KeyD')-pressed('KeyA'),throttle:keyboardThrottle};
 }
