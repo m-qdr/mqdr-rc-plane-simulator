@@ -72,8 +72,8 @@ for(const [stick,angle] of [['roll','bank'],['pitch','pitch']]){
 }
 console.log('PASS: ANGLE targets and recovery, ACRO neutral and full rolls/loops');
 
-const sizes=['moth','ruby','breeze','dart'];
-assert.deepEqual(sizes.map(k=>Math.round(g.scale(k)*2*g.models[k].half*100)),[40,48,80,120]);
+const sizes=['moth','ruby','breeze','dart','glider'];
+assert.deepEqual(sizes.map(k=>Math.round(g.scale(k)*2*g.models[k].half*100)),[40,48,80,120,200]);
 const speeds=sizes.map(k=>{
  const a=g.initial('field',k);
  fly(a,{throttle:1},120);return a.speed;
@@ -155,3 +155,31 @@ for(let i=0;i<360;i++){
 }
 assert.ok(wall.finished&&hits>=1&&hits<=3&&!wall.floorHit);
 console.log('PASS: Moth throttle ramp, powered cruise, coast and discrete floor contacts');
+
+function obstacle(place,x,y,z,expected=true){
+ const s=Object.assign(g.initial(place,'moth'),{x,y,z,ground:false});
+ g.step(s,{},0);
+ assert.equal(s.crashed,expected,JSON.stringify({place,x,y,z}));
+}
+for(const scene of ['field','city']){
+ const tree=g.trees[scene][0];
+ obstacle(scene,tree.x,.8,tree.z);
+ for(const c of tree.lobes)obstacle(scene,c.x+c.r*.75,c.y,c.z);
+ obstacle(scene,tree.x,tree.h+.6,tree.z,false);
+ const fast=Object.assign(g.initial(scene,'moth'),{x:tree.x,y:1,z:tree.z-1,speed:45,ground:false});
+ g.step(fast,{},.05);assert.ok(fast.crashed);
+ const light=g.lights[0];obstacle(scene,light.x,.34,light.z);
+ const b=scene==='city'?g.homes[0]:g.hangars[0];
+ obstacle(scene,b.x,2,b.z);obstacle(scene,b.x,b.h+b.rise-.1,b.z);
+ obstacle(scene,b.x,b.h+b.rise+.6,b.z,false);
+}
+const tower=g.buildings[0];
+obstacle('city',tower.x,tower.h+1,tower.z);
+obstacle('city',tower.x,tower.h+3,tower.z,false);
+const coast=model=>{
+ const s=Object.assign(g.initial('field',model),{ground:false,speed:16,y:30});
+ fly(s,{throttle:0},180);
+ return s.y;
+};
+assert.ok(coast('glider')>coast('breeze'));
+console.log('PASS: trunks, canopy lobes, fast crossing, lights, hangars, homes, rooflines and gliding');

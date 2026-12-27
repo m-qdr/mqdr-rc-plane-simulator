@@ -64,7 +64,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   // Render the same engine graph at full output gain, independent of the
   // machine's speakers or system volume. Measure settled 250 ms windows.
   const pitches=[];
-  for(const model of ['moth','ruby','breeze','dart']){
+  for(const model of ['moth','ruby','breeze','dart','glider']){
     const stats=await ev(`(async()=>{
       const rate=48000,block=rate*.65;
       const stages=[[0,0],[.16,6],[.5,14],[1,30],[1,30,'fpv'],[1,30,'los',2],[1,30,'los',85],[1,30,'los',2],[0,30],[1,30],[0,12,'chase',0,true],[0,0]];
@@ -105,7 +105,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
     assert.ok(r[8]<.001&&r[11]<.00001);
     pitches.push(pitch);
   }
-  assert.equal(new Set(pitches).size,4);
+  assert.equal(new Set(pitches).size,5);
   const knocks=await ev(`(async()=>{
     const c=new OfflineAudioContext(1,48000,48000),engine=createEngine(c,c.destination);
     const m=G.initial('field','moth');
@@ -133,6 +133,45 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   })()`);
   console.log('Chrome Moth keyboard flight',mint);
   assert.ok(mint.takeoff>1&&mint.flying&&Math.abs(mint.held-mint.cruise)<.05&&mint.slow<mint.fast);
+  // Quality is visual only. Capture output and check identical physical contacts.
+  const originalWidth=await ev('canvas.width');
+  for(const [place,quality,model] of [['field','high','glider'],['city','medium','ruby'],['hall','low','dart'],['small','medium','moth']]){
+   await ev(`$('model').value='${model}';$('place').value='${place}';$('place').dispatchEvent(new Event('change'));
+    $('quality').value='${quality}';$('quality').dispatchEvent(new Event('change'));$('start').click();`);
+   await wait(300);
+   const timing=await ev(`(async()=>{
+    const stamps=[];
+    for(let i=0;i<14;i++)stamps.push(await new Promise(requestAnimationFrame));
+    const gl=canvas.getContext('webgl');
+    return {width:canvas.width,error:gl.getError(),intervals:stamps.slice(1).map((v,i)=>Math.round(v-stamps[i]))};
+   })()`);
+   assert.equal(timing.error,0);assert.ok(timing.intervals.every(n=>n>0));
+   if(quality==='low')assert.ok(timing.width<originalWidth);
+   console.log('Chrome frames (ms)',place,quality,timing.intervals.join(','));
+   if(process.env.RC_PREVIEW){
+    const shot=await cdp('Page.captureScreenshot',{format:'png'});
+    fs.writeFileSync('v11-'+place+'.png',Buffer.from(shot.data,'base64'));
+   }
+   assert.ok(await ev(`['field','city'].every(p=>{
+     const t=G.trees[p][0],s=Object.assign(G.initial(p),{x:t.x,y:1,z:t.z,ground:false});
+     return G.step(s,{},0).crashed;
+   })`));
+   await ev("$('reset').click()");
+  }
+  await ev("$('graphics').open=true");
+  async function clickUI(selector){
+   const pos=await ev(`(()=>{const e=document.querySelector('${selector}');e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+   for(const type of ['mousePressed','mouseReleased'])await cdp('Input.dispatchMouseEvent',{type,...pos,button:'left',clickCount:1});
+  }
+  await clickUI('#shadows');
+  await ev("$('quality').value='low';$('quality').dispatchEvent(new Event('change'))");
+  await cdp('Page.reload');await wait(850);
+  assert.ok(await ev("!$('shadows').checked&&$('quality').value==='low'&&canvas.width<"+originalWidth));
+  await ev(`Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});
+   $('shadows').click();$('quality').value='medium';$('quality').dispatchEvent(new Event('change'))`);
+  await clickUI('#start');await wait(200);
+  await ev("$('reset').click()");
+  console.log('PASS Chrome: graphics options survive reload');
   const frames=new Set();
   for(const [place,model] of [['hall','moth'],['small','moth'],['city','dart'],['field','breeze']]){
     await ev(`$('place').value="${place}";$('model').value="${model}";$('place').dispatchEvent(new Event('change'))`);

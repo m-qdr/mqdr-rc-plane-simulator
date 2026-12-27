@@ -22,7 +22,7 @@ function loadSettings(){
    invert:readSetting(legacyKeys[2])};
   // v0.9 only recorded a keyboard flag. Never guess a joystick from false.
  }
- for(const id of ['place','model','mode']){
+ for(const id of ['place','model','mode','quality']){
   const select=$(id);
   select.value=Array.from(select.options).some(o=>o.value===data[id])?data[id]:select.options[0].value;
  }
@@ -32,6 +32,7 @@ function loadSettings(){
   if(Number.isInteger(a?.axis)&&a.axis>=0&&a.axis<32)axes[name].axis=a.axis;
   if(typeof a?.invert==='boolean')axes[name].invert=a.invert;
  }
+ $('shadows').checked=data.shadows!==false;
  invertKeys.checked=data.invert===true;
  return {axes,view:typeof data.view==='string'&&Object.hasOwn(views,data.view)?data.view:'chase',
   device:typeof data.device==='string'&&data.device.trim()&&data.device.length<=512?data.device:null,
@@ -43,7 +44,7 @@ let sim=G.initial($('place').value,$('model').value,$('mode').value),input=prefe
 let preferredId=preferences.device,activeId=null;
 function save(){
  // Persist only explicit preferences. Flight state and Gamepad indices are transient.
- const data={place:$('place').value,model:$('model').value,mode:$('mode').value,view,
+ const data={quality:$('quality').value,shadows:$('shadows').checked,place:$('place').value,model:$('model').value,mode:$('mode').value,view,
   axes:input,invert:invertKeys.checked,device:preferredId,level:Number($('volume').value),
   muted:$('mute').getAttribute('aria-pressed')==='true'};
  try{localStorage.setItem(settingsKey,JSON.stringify(data))}catch{unavailable()}
@@ -149,7 +150,7 @@ function monitor(c){
  $('battery').classList.toggle('low',sim.battery<=15);
  for(const k of Object.keys(input)){const el=document.querySelector('[data-axis="'+k+'"]');const v=c[k],i=el.querySelector('i');if(k==='throttle'){i.style.left='0%';i.style.width=100*v+'%'}else{i.style.left=(50+50*Math.min(0,v))+'%';i.style.width=Math.abs(v)*50+'%'}el.querySelector('.axis-text').textContent=Math.round(v*100)+'%'}$('speed').textContent=Math.round(sim.speed*3.6);$('height').textContent=Math.max(0,Math.round(sim.y-G.clearance(sim.model)));$('power').textContent=Math.round(c.throttle*100)}
 let W=0,H=0,dpr=1;
-function resize(){const r=canvas.getBoundingClientRect();dpr=Math.min(2,window.devicePixelRatio||1);W=r.width;H=r.height;canvas.width=Math.max(1,Math.round(W*dpr));canvas.height=Math.max(1,Math.round(H*dpr));}
+function resize(){const r=canvas.getBoundingClientRect();dpr=Math.min(2,(window.devicePixelRatio||1)*({low:.7,medium:1,high:1.35}[$('quality').value]));W=r.width;H=r.height;canvas.width=Math.max(1,Math.round(W*dpr));canvas.height=Math.max(1,Math.round(H*dpr));}
 new ResizeObserver(resize).observe(canvas);resize();
 const viewport=canvas.closest('.view'),expand=$('expand');
 const supported=()=>document.fullscreenEnabled&&viewport.requestFullscreen;
@@ -202,7 +203,8 @@ function setup(){
 $('place').onchange=$('model').onchange=()=>{setup();save()};
 $('clear-settings').onclick=()=>{
  pause();
- for(const id of ['place','model','mode'])$(id).selectedIndex=0;
+ for(const id of ['place','model','mode','quality'])$(id).selectedIndex=0;
+ $('shadows').checked=true;resize();previous='';
  view='chase';padIndex=activeId=preferredId=null;deviceSignature=null;
  invertKeys.checked=false;input=G.defaults();effects.reset();
  buildAxes();pollDevices();setup();
@@ -213,6 +215,10 @@ $('clear-settings').onclick=()=>{
 };
 setup();save();
 let previous='';
+$('quality').onchange=$('shadows').onchange=()=>{
+ previous='';resize();save();
+ if(running)canvas.focus({preventScroll:true});
+};
 function draw(dt){
  const signature=[W,H,dpr,sim.place,sim.model,sim.x,sim.y,sim.z,sim.pitch,sim.bank,sim.heading,sim.spin,view].join('/');
  if(previous!==signature||running)render(sim,view,dt);

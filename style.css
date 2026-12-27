@@ -26,3 +26,5 @@
 body.expanded{overflow:hidden}
 .view:fullscreen,.view.in-page{position:fixed;inset:0;z-index:100;width:100vw;height:100dvh;min-height:0;max-height:none;border:0;border-radius:0}
 @media(max-width:550px){.screen-tools{bottom:89px;max-width:95%}.charge{bottom:53px}}
+
+#graphics{margin:12px 0;font-size:13px}#graphics summary{cursor:pointer;color:var(--accent)}#graphics input{accent-color:var(--accent)}

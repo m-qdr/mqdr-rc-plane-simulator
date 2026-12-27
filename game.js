@@ -5,6 +5,7 @@
   const controls=(axes,map)=>({roll:axis(axes[map.roll.axis],map.roll.invert),pitch:axis(axes[map.pitch.axis],map.pitch.invert),yaw:axis(axes[map.yaw.axis],map.yaw.invert),throttle:Number.isFinite(axes[map.throttle.axis])?clamp((axis(axes[map.throttle.axis],map.throttle.invert)+1)/2,0,1):0});
   const defaults=()=>({roll:{axis:0,invert:false},pitch:{axis:1,invert:true},yaw:{axis:2,invert:false},throttle:{axis:3,invert:true}});
   const models={
+    glider:{span:2,half:3.9,stall:4.7,thrust:5.8,agility:.73,drag:.011,climb:5.6,trim:.2,sink:.24},
     breeze:{span:.8,half:2.75,stall:6, thrust:6, agility:1},
     dart:{span:1.2,half:1.95,stall:8, thrust:9, agility:1.55},
     ruby:{span:.48,half:2.18,stall:4.1,thrust:5.35,agility:1.28,drag:.017,climb:5.9,trim:.34},
@@ -29,6 +30,49 @@
   const buildings=[];
   for(const side of [-1,1]) for(let row=0;row<4;row++) for(let i=-6;i<=6;i++)
     buildings.push({x:side*(42+row*48),z:i*46,w:22+4*(i*i%3),d:24,h:12+(i*i*13+row*17+side*7)%58});
+  // Visible obstacles share a single immutable layout with the renderer.
+  const hangars=Array.from({length:4},(_,i)=>({x:-30,z:-55+i*23,w:17,d:18,h:5,rise:2}));
+  const homes=[];
+  for(const side of [-1,1])for(let j=-6;j<=6;j++){
+    homes.push({x:side*18,z:j*46,w:9,d:12,h:4+(j+6+(side>0?1:0))%3,rise:2.4});
+  }
+  const trees={field:[],city:[]};
+  function plant(place,x,z,i){
+    const h=4.5+(i*17%13)*.38,r=h*.265;
+    // Overlapping ellipsoids form an asymmetric crown.
+    const lobes=[[0,.7,0,1,.30],[-.48,.55,.15,.74,.21],[.44,.58,-.22,.78,.24]]
+      .map(([a,b,c,d,e])=>({x:x+a*r,y:b*h,z:z+c*r,r:d*r,ry:e*h}));
+    trees[place].push({x,z,h,trunk:r*.12,lobes,tone:i%5});
+  }
+  for(let i=0;i<270;i++){
+    const x=(i%2?1:-1)*(19+i*83%220),z=i*157%505-252;
+    if(x< -15&&x> -45&&z> -70&&z<30)continue;
+    plant('field',x,z,i);
+  }
+  for(const side of [-1,1])for(let i=0;i<13;i++){
+    for(const a of [-1,1])plant('city',side*14,(i-6)*46+a*11,i);
+  }
+  const lights=[];
+  for(const a of [-1,1])for(let z=-100;z<=100;z+=20)lights.push({x:a*9,z,w:.4,d:.4,h:.55});
+  function outsideHit(s){
+    const city=s.place==='city',r=models[s.model].span/2;
+    const near=(b,w=b.w,d=b.d)=>Math.abs(s.x-b.x)<w/2+r&&Math.abs(s.z-b.z)<d/2+r;
+    if(s.y<.55+r&&lights.some(b=>near(b)))return true;
+    if(city&&buildings.some(b=>near(b)&&(s.y<b.h+r||s.y<b.h+2+r&&near(b,b.w*.6,b.d*.6))))return true;
+    for(const b of city?homes:hangars){
+      if(!near(b))continue;
+      const roof=b.rise*(1-2*Math.max(0,Math.abs(s.x-b.x)-r)/b.w);
+      if(s.y<b.h+roof+r)return true;
+    }
+    for(const tree of trees[s.place]){
+      if(s.y>tree.h+r||Math.abs(s.x-tree.x)>5||Math.abs(s.z-tree.z)>5)continue;
+      if(s.y<tree.h*.62+r&&Math.hypot(s.x-tree.x,s.z-tree.z)<tree.trunk+r)return true;
+      for(const c of tree.lobes){
+        if(((s.x-c.x)**2+(s.z-c.z)**2)/(c.r+r)**2+((s.y-c.y)/(c.ry+r))**2<=1)return true;
+      }
+    }
+    return false;
+  }
   const initial=(place='field',model='breeze',mode='angle')=>({
     place,model,mode,x:0,y:clearance(model),battery:100,finished:false,z:place==='small'?smallHall.start:place==='hall'?-49:-85,heading:0,bank:0,pitch:0,
     speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,turn:0,vy:0,spin:0,stall:false
@@ -36,7 +80,7 @@
   function collision(s){
     if(s.place==='small')return confineSmall(s);
     if(s.place==='hall')return Math.abs(s.x)>36||Math.abs(s.z)>59||s.y>23;
-    return s.place==='city'&&buildings.some(b=>s.y<b.h+.7&&Math.abs(s.x-b.x)<b.w/2+1&&Math.abs(s.z-b.z)<b.d/2+1);
+    return outsideHit(s);
   }
   function impact(s,obstacle){
     const velocity=s.speed*Math.cos(s.pitch)*(obstacle?-.35:.72);
@@ -106,6 +150,7 @@
     s.speed=clamp(s.speed+dt*(m.thrust*s.throttle*power-drag-(s.ground?0:(m.climb??7)*Math.sin(s.pitch))),0,45);
     follow('turn',stick('yaw')*.85*authority+9.81*Math.sin(s.bank)/Math.max(.5,Math.abs(Math.cos(s.bank)))/Math.max(m.stall,s.speed),5);
     s.heading+=s.turn*dt;
+    const x0=s.x,y0=s.y,z0=s.z;
     const travel=s.speed*Math.cos(s.pitch)*dt;
     s.x+=Math.sin(s.heading)*travel;
     s.z+=Math.cos(s.heading)*travel;
@@ -115,7 +160,7 @@
       s.stall=lift<1;
       // The lightweight biplane is trimmed for level powered cruise.
       const trim=(m.trim??0)*Math.min(1,s.throttle*power/.55)*Math.min(1,lift);
-      const sink=.45-trim+4*Math.max(0,1-lift)+3*(1-upright);
+      const sink=(m.sink??.45)-trim+4*Math.max(0,1-lift)+3*(1-upright);
       follow('vy',s.speed*Math.sin(s.pitch)*Math.min(1,lift)-sink,3);
       s.y+=s.vy*dt;
       if(s.y<=clearance(s.model)&&s.vy<=0){
@@ -125,10 +170,19 @@
         else Object.assign(s,{ground:true,vy:0,pitch:0,bank:0,rollRate:0,stall:false});
       }
     }
+    // Sample fast passes so slim trunks and edge lights cannot be skipped.
+    if(!s.crashed&&trees[s.place]){
+      const x=s.x,y=s.y,z=s.z,n=Math.ceil(Math.hypot(x-x0,y-y0,z-z0)/.25);
+      for(let i=1;i<n;i++){
+        s.x=x0+(x-x0)*i/n;s.y=y0+(y-y0)*i/n;s.z=z0+(z-z0)*i/n;
+        if(outsideHit(s)){impact(s,true);return s}
+      }
+      s.x=x;s.y=y;s.z=z;
+    }
     if(!s.crashed&&(collision(s)||Math.hypot(s.x,s.z)>1500||s.y>350))impact(s,true);
     return s;
   }
   const observerEye=place=>place==='small'?smallHall.eye:place==='hall'?[35.4,1.67,-58.35]:[12,1.75,-65];
-  const game={observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,smallHall};
+  const game={trees,homes,hangars,lights,observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,smallHall};
   if(typeof module==='object')module.exports=game;else root.RCGame=game;
 })(globalThis);

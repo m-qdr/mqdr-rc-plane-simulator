@@ -14,9 +14,9 @@ function createScene(canvas){
  attribute vec3 pos,color;
  uniform vec3 eye,right,up,forward;
  uniform vec2 scale;
- varying vec3 tint;
+ varying vec3 tint,ray;
  void main(){
-   vec3 v=pos-eye;
+   vec3 v=pos-eye;ray=v;
    float z=dot(v,forward);
    gl_Position=vec4(vec2(dot(v,right),dot(v,up))*scale,1.00002*z-.16,z);
    tint=color;
@@ -24,11 +24,15 @@ function createScene(canvas){
  }`);
  shader(gl.FRAGMENT_SHADER,`
  precision mediump float;
- varying vec3 tint;
+ varying vec3 tint,ray;
  void main(){
    float d=1./gl_FragCoord.w;
    if(tint.r<0.){
-     gl_FragColor=vec4(mix(vec3(.85,.91,.92),vec3(.18,.57,.93),smoothstep(-.05,.48,tint.g)),1.);
+     vec3 dir=normalize(ray);
+     float sun=max(0.,dot(dir,normalize(vec3(.36,.27,1.))));
+     vec3 sky=mix(vec3(.99,.91,.77),vec3(.14,.53,.88),smoothstep(-.08,.48,dir.y));
+     sky+=vec3(.55,.28,.11)*pow(sun,32.)+vec3(.65)*smoothstep(.9988,.9992,sun);
+     gl_FragColor=vec4(sky,1.);
      return;
    }
    gl_FragColor=vec4(mix(tint,vec3(.85,.91,.92),smoothstep(50.,720.,d)),1.);
@@ -39,6 +43,7 @@ function createScene(canvas){
  const uniform=k=>gl.getUniformLocation(program,k);
  const xyz=(k,v)=>gl.uniform3fv(uniform(k),v);
  const terrain=gl.createBuffer(),craft=gl.createBuffer();
+ let quality,shadows;
  let data=[],place,count,transform=(x,y,z)=>[x,y,z];
  function upload(buffer,usage){
   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
@@ -78,6 +83,88 @@ function createScene(canvas){
   const solids=data;
   data=decals;rect(x,0,z,w,d,color);data=solids;
  }
+ // Flat-shaded rings for tapered trunks, canopy clusters and aircraft details.
+ function oval(x,y,z,r,h,d,color,n=8){
+  const ring=(i,t)=>[x+r*Math.cos(i*2*Math.PI/n)*Math.cos(t),y+h*Math.sin(t),z+d*Math.sin(i*2*Math.PI/n)*Math.cos(t)];
+  for(let i=0;i<n;i++){
+   const light=.84+.14*Math.cos(i*2*Math.PI/n-.6);
+   const a=ring(i,-.34),b=ring(i+1,-.34),c=ring(i,.55),e=ring(i+1,.55);
+   face(color,light*.68,[x,y-h,z],a,b);
+   face(color,light,a,b,e,c);
+   face(color,light*1.14,c,e,[x,y+h,z]);
+  }
+ }
+ function shade(points,color){
+  if(!shadows)return;
+  const solids=data;data=decals;
+  face(color,1,...points.map(([x,z])=>[x,0,z]));
+  data=solids;
+ }
+ function tree({x,z,h,trunk,lobes,tone}){
+  const palette=[0x509456,0x367e60,0x84a94d,0x4b946a,0xa5b44d];
+  const n=quality==='low'?4:quality==='high'?9:6;
+  const footprint=[];
+  for(let i=0;i<10;i++){
+   const t=i*Math.PI/5;
+   footprint.push([x-h*.25+h*.36*Math.cos(t),z-h*.22+h*.32*Math.sin(t)]);
+  }
+  shade(footprint,place==='city'?0x547569:0x547d48);
+  box(x,0,z,trunk*1.8,h*.62,trunk*1.8,0x83533d);
+  for(const [i,c] of lobes.entries()){
+   if(i&&quality!=='low'){
+    const w=trunk*.66;
+    face(0x67432f,1,[x-w,h*.19,z],[x+w,h*.19,z],[c.x+w,c.y,c.z],[c.x-w,c.y,c.z]);
+   }
+   oval(c.x,c.y,c.z,c.r,c.ry,c.r,palette[i===2?(tone+1)%5:tone],n);
+  }
+ }
+ function cottage({x,z,w,d,h,rise},hangar=false){
+  const a=x-w/2,b=x+w/2,l=z-d/2,r=z+d/2,top=h+rise;
+  const plaster=hangar?0xe1dfc9:[0xf4cc92,0xe9ebdb,0xe59672][h%3];
+  const roof=hangar?0x3d6271:[0x35536a,0xb4513c,0x78444a][h%3];
+  shade([[a,l],[a-top*.55,l-top*.4],[b-top*.55,l-top*.4],[b,l],[b,r],[a,r],[a-top*.55,r-top*.4]],0x587669);
+  box(x,0,z,w,h,d,plaster);
+  for(const sign of [-1,1]){
+   const X=x+sign*w/2,Z=z+sign*d/2;
+   face(plaster,.9,[a,h,Z],[b,h,Z],[x,top,Z]);
+   face(roof,sign>0?1:.73,[X,h,l],[X,h,r],[x,top,r],[x,top,l]);
+   box(x,0,Z+sign*.04,1.45,2.5,.08,ink);
+   if(!hangar){
+    box(x,2.5,Z+sign*.1,1.92,.13,.23,white);
+    box(x,.9,Z+sign*.09,.99,1.3,.055,0x6891a9);
+    box(x,h-.48,Z+sign*.06,1,.85,.12,ink);
+    for(const dx of [-2.8,2.8])box(x+dx,1.15,Z+sign*.08,1.8,.15,.2,white);
+   }
+   for(const dx of [-2.8,2.8])box(x+dx,1.3,Z+sign*.05,1.48,1.55,.11,0x5487a3);
+   if(hangar){
+    box(X+sign*.05,0,z,.11,4.5,12,0x536c7b);
+    for(let j=-4;j<=4;j+=2)box(X+sign*.12,2.8,z+j,.05,1,1.65,0xb3e6ed);
+   }else{
+    for(let j=-4;j<=4;j+=2){
+     box(X+sign*.05,1.25,z+j,.11,1.7,1.4,0x416680);
+     if(quality!=='low')box(X+sign*.13,1.18,z+j,.21,.12,1.56,white);
+    }
+   }
+   if(quality==='high')for(let j=-4;j<=4;j++)box(X+sign*.04,h-.3,z+j,.14,.15,.12,ink);
+  }
+  box(x,top-.04,z,.18,.1,d,roof);
+ }
+ function road(){
+  for(let i=-6;i<=6;i++){
+   const z=i*46+23;
+   mark(0,z,460,15,0xbbc6bd);mark(0,z,460,12,0x46515d);
+   for(let x=-220;x<=220;x+=10)mark(x,z,4,.16,0xf2d598);
+  }
+  for(const a of [-1,1]){
+   mark(a*10,0,4,590,0xc1c9c0);
+   for(let j=-6;j<=6;j++){
+    const z=j*46;
+    mark(a*10,z,4,29,0xd6d4c6);
+    mark(a*10,z,4,2,0x969e99);
+    for(let i=-4;i<=4;i++)mark(a*(10+i*.37),z+17,.19,2.7,white);
+   }
+  }
+ }
  function compactCourt(){
   const {x,z,height}=RCGame.smallHall;
   rect(0,height,0,2*x,2*z,0xece7da);
@@ -105,6 +192,10 @@ function createScene(canvas){
    mark(0,a*9,9,.05,0xb5462c);
    mark(0,a*3,9,.05,0xb5462c);
   }
+  if(shadows)for(let i=-10;i<=10;i+=4){
+   // Broad shafts of daylight on the timber outside the painted key.
+   shade([[-7.9,i-1.5],[-5,i-.65],[-5,i+2.2],[-7.9,i+1.35]],0xf7d49a);
+  }
   mark(0,0,14,.06,white);
   for(let i=0;i<160;i++){
    const t=i*Math.PI/80;
@@ -122,6 +213,20 @@ function createScene(canvas){
    }
   }
   if(hall){
+   // Wall markings and mullions stay flush with the playing enclosure.
+   const small=place==='small',end=small?13.91:59.66;
+   for(const a of [-1,1]){
+    for(let j=-2;j<=2;j++){
+     const height=small?1.14:3.85;
+     box(j*(small?2.85:13),height,a*end,small?2.7:12.6,.075,.035,0xffb952);
+    }
+    if(small){
+     for(let j=-6;j<=6;j+=3)box(j,4.65,a*end,2.75,1.55,.04,0xcde9ed);
+     for(let j=-11;j<=11;j+=2)rect(0,6.968,j,15.98,.105,0x94acb1);
+    }else{
+     for(let j=-30;j<=30;j+=10)box(j,9,a*60.18,.16,10,.12,0x377582);
+    }
+   }
    observerStart=data.length/6;
    // Spectator stands just behind the LOS eye in the corner.
    const [x,z]=place==='small'?RCGame.smallHall.observer:[35.8,-58.8];
@@ -169,33 +274,48 @@ function createScene(canvas){
    }
   }
   if(city){
-   for(let i=-6;i<=6;i++)mark(0,i*46+23,460,13,0x445462);
+   road();
    for(const b of RCGame.buildings){
     const {x,z,w,d,h}=b;
-    box(x,0,z,w,h,d,[0x76acbf,0xe0aa84,0x8296ae,0xcacccd][h%4]);
+    shade([[x-w/2,z-d/2],[x-w/2-h*.38,z-d/2-h*.28],[x+w/2-h*.38,z-d/2-h*.28],[x+w/2,z-d/2]],0x617976);
+    box(x,0,z,w,h,d,[0x81acbf,0xe7aa82,0x849bb5,0xdce1d4][h%4]);
     box(x,h,z,w*.6,2,d*.6,ink);
-    for(let y=4;y<h-2;y+=5)box(x,y,z,w+.14,2,d+.14,0x335570);
-    for(let dx=-9;dx<=9;dx+=4)box(x+dx,0,z,.55,h,d+.24,0xb7cdd0);
-    for(let dz=-9;dz<=9;dz+=4)box(x,0,z+dz,w+.24,h,.55,0xb7cdd0);
+    // Window strips only need the exterior faces, not solid overlapping floors.
+    for(let y=4;y<h-2;y+=5)for(const sign of [-1,1]){
+     const X=x+sign*(w/2+.07),Z=z+sign*(d/2+.07),glass=y%3===0?0x5489a6:0x335570;
+     face(glass,.89,[X,y,z-d/2],[X,y+2,z-d/2],[X,y+2,z+d/2],[X,y,z+d/2]);
+     face(glass,1,[x-w/2,y,Z],[x+w/2,y,Z],[x+w/2,y+2,Z],[x-w/2,y+2,Z]);
+    }
+    for(const sign of [-1,1]){
+     const X=x+sign*(w/2+.135),Z=z+sign*(d/2+.135);
+     for(let j=-9;j<=9;j+=quality==='low'?8:4){
+      face(0xb7cdd0,.84,[x+j,0,Z],[x+j+.55,0,Z],[x+j+.55,h,Z],[x+j,h,Z]);
+      face(0xb7cdd0,.79,[X,0,z+j],[X,0,z+j+.55],[X,h,z+j+.55],[X,h,z+j]);
+     }
+    }
+    box(x,0,z-d/2-.13,4,3,.27,ink);
    }
+   for(const house of RCGame.homes)cottage(house);
   }else{
    for(let i=-20;i<=20;i++)mark(i*27,0,13,800,0x99bf70);
-   for(let i=0;i<350;i++){
-    const x=(i%2?1:-1)*(26+(i*83%220)),z=i*157%505-252;
-    box(x,0,z,.6,3,.6,0x755b49);
-    for(let j=0;j<7;j++){
-     const p=k=>[x+3*Math.sin(k*.8976),2,z+3*Math.cos(k*.8976)];
-     face(0x38765b,.65+j*.083,p(j),p(j+1),[x,7+i%6,z]);
-    }
-    mark(x-2,z,6,3,0x659556);
+   for(let i=-10;i<=10;i++)for(let j=-7;j<=7;j++){
+    if(!i)continue;
+    mark(i*52,j*51,50,49,[0xa8bc64,0x76a661,0xb8c771,0x88b25a][Math.abs(i*7+j*3)%4]);
    }
-   for(let i=0;i<4;i++)box(-30,0,-55+i*23,17,6,18,0xd9dfd9);
+   mark(-16,0,4,245,0xb5a887);
+   for(const hangar of RCGame.hangars){
+    mark(-18,hangar.z,8,11,0xc5b997);cottage(hangar,true);
+   }
+  }
+  for(const t of RCGame.trees[place])tree(t);
+  for(const {x,z,w,d,h} of RCGame.lights){
+   box(x,0,z,w,h,d,0xff963c);box(x,h-.18,z,w+.02,.1,d+.02,white);
   }
   mark(0,0,16,city?590:225,0x495766);
   for(let z=city?-280:-100;z<= (city?280:100);z+=10)mark(0,z,.32,5,white);
   for(const a of [-1,1]){
    mark(a*7,0,.18,220,white);
-   for(let z=-100;z<=100;z+=20)box(a*9,0,z,.4,.55,.4,0xff963c);
+   if(city)for(let j=-6;j<=6;j++)for(let i=0;i<7;i++)mark(a*(.85+i*.96),j*46+16,.56,2.4,white);
    for(let i=1;i<6;i++)mark(a*i,-75,.55,6,white);
   }
  }
@@ -245,7 +365,14 @@ function createScene(canvas){
    if(Math.abs(x-s.x)>w/2+4||Math.abs(z-s.z)>d/2+4)continue;
    block(x,z,w,d,h);block(x,z,w*.6,d*.6,h+2);
   }
-  if(place==='field')for(let i=0;i<4;i++)block(-30,-55+i*23,17,18,6);
+  if(RCGame.trees[place]){
+   for(const b of place==='city'?RCGame.homes:RCGame.hangars)block(b.x,b.z,b.w,b.d,b.h+b.rise);
+   for(const t of RCGame.trees[place]){
+    if(Math.abs(t.x-s.x)>8||Math.abs(t.z-s.z)>8||s.y>t.h+4)continue;
+    block(t.x,t.z,t.trunk*2,t.trunk*2,t.h*.62);
+    for(const c of t.lobes)block(c.x,c.z,c.r*2,c.r*2,c.y+c.ry);
+   }
+  }
 
   // Correct framing after obstruction by the shortest rotation between
   // the ideal and constrained boom vectors, preserving the local roll.
@@ -266,15 +393,46 @@ function createScene(canvas){
   return {cam,eye};
  }
  function plane(s,axes){
+  const glider=s.model==='glider';
   const ruby=s.model==='ruby',dart=s.model==='dart',moth=s.model==='moth';
-  const paint=ruby?0xff0925:dart?0xff5135:moth?0x24d4bc:0xffae19;
+  const paint=glider?0x0977aa:ruby?0xff0925:dart?0xff5135:moth?0x24d4bc:0xffae19;
   const span=RCGame.models[s.model].half,k=RCGame.scale(s.model);
   transform=(x,y,z)=>[s.x+k*(x*axes.right[0]+z*axes.forward[0])-.21*s.y,0,s.z+k*(x*axes.right[2]+z*axes.forward[2])];
-  rect(0,0,0,.34,3,0x303d48);
-  rect(0,0,-1.38,1.8,.32,0x303d48);
-  for(const a of [-1,1])face(0x303d48,1,[0,0,.7],[a*span,0,dart?-.15:.51],[a*span,0,dart?-.68:0],[0,0,-.36]);
+  rect(0,0,0,glider?.17:.34,3,0x303d48);
+  for(const a of [-1,1]){
+   if(glider){
+    face(0x303d48,1,[0,0,.64],[a*span,0,.24],[a*span,0,-.05],[0,0,-.04]);
+    face(0x303d48,1,[0,0,-1.4],[a*.76,0,-1.56],[a*.73,0,-1.8],[0,0,-1.8]);
+   }else{
+    face(0x303d48,1,[0,0,.7],[a*span,0,dart?-.15:ruby?.22:.51],[a*span,0,dart?-.68:ruby?-.21:0],[0,0,ruby?-.57:-.36]);
+    face(0x303d48,1,[0,0,-1.05],[a*.98,0,-1.46],[a*.82,0,-1.81],[0,0,-1.75]);
+   }
+  }
   const shadowCount=data.length/6;
   transform=(x,y,z)=>[s.x,s.y,s.z].map((v,i)=>v+k*(x*axes.right[i]+y*axes.up[i]+z*axes.forward[i]));
+  const n=quality==='low'?6:quality==='high'?16:10;
+  if(glider){
+   // Slim white pod, dark boom, swept polyhedral wing and a high T-tail.
+   oval(0,-.03,.46,.145,.175,.94,0xf3f6ea,n);
+   oval(0,.09,.52,.123,.19,.52,0x31627e,n);
+   box(0,-.07,-.97,.085,.09,1.57,ink);
+   for(const a of [-1,1]){
+    const edge=(u,v)=>[a*span*u,.03+.09*u+.24*Math.max(0,u-.68)*3,.64-.4*u*u-v*(.68-.39*u)];
+    for(const [l,r,color] of [[0,.55,white],[.55,.61,paint],[.61,.68,white],[.68,.87,white],[.87,.94,0xff7632],[.94,1,paint]]){
+     face(color,1,edge(l,0),edge(r,0),edge(r,1),edge(l,1));
+     const seam=(u,v)=>edge(u,v).map((value,i)=>i===1?value+.006:value);
+     face(ink,.9,seam(l,.78),seam(r,.78),seam(r,.81),seam(l,.81));
+     const lower=u=>edge(u,1).map((x,i)=>i===1?x-.046:x);
+     face(color,.64,edge(l,1),edge(r,1),lower(r),lower(l));
+    }
+    face(paint,1,[a*.03,0,-1.75],[a*.03,.63,-1.76],[a*.03,.63,-1.5],[a*.03,0,-1.17]);
+    face(0x0d6682,1,[0,.63,-1.8],[a*.73,.67,-1.8],[a*.73,.62,-1.8],[0,.58,-1.8]);
+    face(white,1,[0,.63,-1.4],[a*.76,.67,-1.56],[a*.73,.67,-1.8],[0,.63,-1.8]);
+   }
+   box(0,0,-1.72,.06,.63,.056,0xff6630);
+   box(0,-.75,.16,.05,.65,.06,ink);
+   oval(0,-.72,.16,.08,.13,.13,ink,n);
+  }else{
   // Tapered hull with a raised glass canopy.
   for(const a of [-1,1]){
    face(paint,a>0?.68:.88,[a*.09,-.09,-1.7],[a*.25,-.25,1.13],[a*.25,.22,1.13],[a*.09,.11,-1.7]);
@@ -288,27 +446,44 @@ function createScene(canvas){
     const edge=(u,k)=>ruby?[a*u*span,-.09+.08*u+.14*Math.max(0,u-.9)*10,.78-.56*u*u-k*(1.35-.92*u*u)]:[a*u*span,y+u*.16,.7-u*sweep-k*(1.06-u*.53)];
     for(const [l,r,c] of bands){
      face(c,1,edge(l,0),edge(r,0),edge(r,1),edge(l,1));
+     if(quality!=='low'&&l>=.55){
+      const seam=(u,t)=>edge(u,t).map((v,i)=>i===1?v+.006:v);
+      face(ink,.85,seam(l,.76),seam(r,.76),seam(r,.795),seam(l,.795));
+     }
      face(c,.7,edge(l,1),edge(r,1),edge(r,1).map((v,i)=>i===1?v-.065:v),edge(l,1).map((v,i)=>i===1?v-.065:v));
     }
    }
    if(moth)box(a*1.65,.08,0,.05,.7,.05,ink);
    face(paint,1,[0,.1,-1.05],[a*.98,.15,-1.46],[a*.82,.15,-1.81],[0,.1,-1.75]);
    box(a*.42,-.71,.42,.055,.65,.055,ink);
-   box(a*.42,-.85,.42,.14,.32,.34,ink);
+   oval(a*.42,-.69,.42,.095,.16,.16,ink,n);
+   oval(a*.42,-.69,.42,.1,.077,.077,white,6);
+   if(quality!=='low'){
+    // Raised canopy sill and fuselage racing stripes.
+    face(white,1,[a*.105,.015,-1.57],[a*.246,-.04,.89],[a*.246,.024,.89],[a*.105,.05,-1.57]);
+    box(a*.075,.14,-1.53,.018,.36,.044,white);
+    if(moth)face(ink,.85,[a*.46,.66,.24],[a*.48,.66,.24],[a*1.64,.16,.25]);
+   }
    face(paint,.89,[a*.045,.1,-1.72],[a*.045,.86,-1.66],[a*.045,.76,-1.42],[a*.045,.1,-.93]);
   }
   box(0,.15,-1.69,.105,.7,.06,paint);
   box(0,.54,-1.69,.11,.11,.07,ink);
   box(0,-.21,1.1,.48,.44,.2,ruby?paint:ink);
+  oval(0,.22,.11,.208,.258,.65,0x427c95,n);
+  oval(0,.035,1.24,.18,.18,.21,paint,n);
+  }
   const blade=(r,k)=>[r*Math.sin(s.spin)+k*Math.cos(s.spin),r*Math.cos(s.spin)-k*Math.sin(s.spin),1.35];
   face(ink,1,blade(-.76,-.045),blade(.76,-.045),blade(.76,.045),blade(-.76,.045));
+  for(const a of [-1,1])face(0xffc945,1,blade(a*.63,-.043),blade(a*.74,-.043),blade(a*.74,.043),blade(a*.63,.043));
   transform=(x,y,z)=>[x,y,z];
   return shadowCount;
  }
  let tracker;
  return function render(s,view='chase',dt=0){
   const fpv=view==='fpv';
-  if(place!==s.place){place=s.place;world();count=upload(terrain,gl.STATIC_DRAW);
+  const detail=document.getElementById('quality').value,cast=document.getElementById('shadows').checked;
+  if(place!==s.place||detail!==quality||cast!==shadows){
+   quality=detail;shadows=cast;place=s.place;world();count=upload(terrain,gl.STATIC_DRAW);
    data=decals;markCount=upload(markings,gl.STATIC_DRAW);decals=[];
   }
   const axes=basis(s.heading,s.pitch,s.bank);
@@ -344,7 +519,7 @@ function createScene(canvas){
   draw(terrain,6);
   gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
   draw(markings,markCount);
-  draw(craft,shadow);
+  if(shadows)draw(craft,shadow);
   gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
   if((place==='hall'||place==='small')&&view==='los'){
    draw(terrain,observerStart-6,6);
