@@ -75,7 +75,7 @@
   }
   const initial=(place='field',model='breeze',mode='angle')=>({
     place,model,mode,x:0,y:clearance(model),battery:100,finished:false,z:place==='small'?smallHall.start:place==='hall'?-49:-85,heading:0,bank:0,pitch:0,
-    speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,yawRate:0,turn:0,vy:0,spin:0,stall:false
+    surfaces:{roll:0,pitch:0,yaw:0},speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,yawRate:0,turn:0,vy:0,spin:0,stall:false
   });
   function collision(s){
     if(s.place==='small')return confineSmall(s);
@@ -152,6 +152,10 @@
     s.floorHit=0;
     if(s.finished)return s;
     dt=clamp(finite(dt),0,.05);
+    for(const axis of ['roll','pitch','yaw']){
+      const target=s.crashed?0:clamp(finite(c[axis]),-1,1);
+      s.surfaces[axis]+=(target-s.surfaces[axis])*(1-Math.exp(-18*dt));
+    }
     if(s.crashed)return tumble(s,dt);
     const m=models[s.model],stick=k=>{
       const u=clamp(finite(c[k]),-1,1);

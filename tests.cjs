@@ -210,3 +210,10 @@ const coast=model=>{
 };
 assert.ok(coast('glider')>coast('breeze'));
 console.log('PASS: trunks, canopy lobes, fast crossing, lights, hangars, homes, rooflines and gliding');
+for(const model of Object.keys(g.models)){
+ const s=g.initial('field',model);
+ g.step(s,{pitch:1,roll:-1,yaw:1},.05);
+ assert.ok(s.surfaces.pitch>0&&s.surfaces.pitch<1&&s.surfaces.roll<0&&s.surfaces.yaw>0);
+ for(let i=0;i<20;i++)g.step(s,{},.05);
+ assert.ok(Math.abs(s.surfaces.roll)<1e-6);
+}

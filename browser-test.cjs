@@ -10,13 +10,33 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   await new Promise((resolve,reject)=>{ws.addEventListener('open',resolve,{once:true});ws.addEventListener('error',reject,{once:true})});
   let id=0,pending=new Map(),errors=[];ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(m.error):p.resolve(m.result)}if(m.method==='Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.text)});
   function cdp(method,params={}){return new Promise((resolve,reject)=>{let k=++id;pending.set(k,{resolve,reject});ws.send(JSON.stringify({id:k,method,params}))})}
-  async function ev(expression){const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value}
+  async function ev(expression){const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value}
   await cdp('Runtime.enable');await cdp('Page.enable');await cdp('Page.navigate',{url:pathToFileURL(path.join(__dirname,'index.html')).href});
   for(let i=0;i<40;i++){if(await ev('document.readyState==="complete" && !!window.RCGame'))break;await wait(100)}
   assert.equal(await ev('typeof navigator.getGamepads'),'function');
   assert.equal(await ev('isSecureContext'),true);
   // Isolate from any real HID device the host exposes on first activation.
   await ev("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});pollDevices();$('controller').value='';$('controller').dispatchEvent(new Event('change'))");
+  assert.equal(await ev(`(()=>{
+    const gl=document.querySelector('canvas').getContext('webgl'),upload=gl.bufferData;
+    let mesh;
+    gl.bufferData=function(target,data,usage){
+      if(usage===gl.DYNAMIC_DRAW)mesh=data.slice();
+      return upload.call(this,target,data,usage);
+    };
+    try{
+      for(const model of Object.keys(G.models)){
+        const s=G.initial('field',model);
+        render(s,'chase');
+        const neutral=mesh;
+        for(const axis of ['pitch','yaw','roll']){
+          s.surfaces[axis]=1;render(s,'chase');s.surfaces[axis]=0;
+          if(!mesh.every(Number.isFinite)||!mesh.some((v,i)=>v!==neutral[i]))return false;
+        }
+      }
+      return true;
+    }finally{gl.bufferData=upload;render(sim,view)}
+  })()`),true,'all control surfaces move in WebGL');
   // Use Chrome key events, then compare nose/wing motion in the pre-step FPV frame.
   for(const [code,control] of [['KeyD','yaw'],['ArrowUp','pitch'],['ArrowRight','roll']]){
    await cdp('Input.dispatchKeyEvent',{type:'rawKeyDown',key:code==='KeyD'?'d':code,code});

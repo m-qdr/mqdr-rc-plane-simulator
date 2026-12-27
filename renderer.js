@@ -616,6 +616,34 @@ function createScene(canvas){
   const shadowCount=data.length/6;
   transform=(x,y,z)=>[s.x,s.y,s.z].map((v,i)=>v+k*(x*axes.right[i]+y*axes.up[i]+z*axes.forward[i]));
   const n=quality==='low'?6:quality==='high'?16:10;
+  // Local hinge lines, shared by both decks of the biplane.
+  const {roll,pitch,yaw}=s.surfaces;
+  const lower=([x,y,z])=>[x,y-.045,z];
+  function panel(color,p,q,r,t,angle){
+   const deflect=([x,y,z],h)=>[x,y+(h[2]-z)*Math.sin(angle),h[2]+(z-h[2])*Math.cos(angle)];
+   const left=deflect(t,p),right=deflect(r,q);
+   face(color,.93,p,q,right,left);
+   face(ink,.82,left,right,lower(right),lower(left));
+  }
+  function wing(edge,a,l,r,color){
+   const h=l>=.55?.7:1;
+   face(color,1,edge(l,0),edge(r,0),edge(r,h),edge(l,h));
+   if(h<1)panel(color,edge(l,h),edge(r,h),edge(r,1),edge(l,1),a*roll*.65);
+   else face(color,.7,edge(l,1),edge(r,1),lower(edge(r,1)),lower(edge(l,1)));
+  }
+  function tail(a){
+   const y=glider?.63:.1,w=glider?.73:.82,h=glider?-1.67:-1.56;
+   const root=[0,y,h],tip=[a*w,y+.04,h];
+   face(glider?white:paint,1,[0,y,glider?-1.4:-1.05],[a*(w+.03),y+.04,glider?-1.56:-1.46],tip,root);
+   panel(glider?paint:white,root,tip,[a*w,y+.04,-1.83],[0,y,-1.83],pitch*.68);
+   const top=glider?.62:.84,bottom=glider?0:.16,x=a*.035,z=glider?-1.59:-1.49;
+   const base=[x,bottom,z],peak=[x,top,z];
+   face(paint,.9,base,peak,[x,top-.08,z+.1],[x,bottom,glider?-1.17:-.93]);
+   const rear=b=>[b*.035+.22*Math.sin(yaw*.72),bottom,z-.22*Math.cos(yaw*.72)];
+   const cap=b=>rear(b).map((v,i)=>i===1?top:v);
+   face(paint,1,base,peak,cap(a),rear(a));
+   if(a>0)face(ink,1,rear(-1),rear(1),cap(1),cap(-1));
+  }
   if(glider){
    // Slim white pod, dark boom, swept polyhedral wing and a high T-tail.
    oval(0,-.03,.46,.145,.175,.94,0xf3f6ea,n);
@@ -624,17 +652,10 @@ function createScene(canvas){
    for(const a of [-1,1]){
     const edge=(u,v)=>[a*span*u,.03+.09*u+.24*Math.max(0,u-.68)*3,.64-.4*u*u-v*(.68-.39*u)];
     for(const [l,r,color] of [[0,.55,white],[.55,.61,paint],[.61,.68,white],[.68,.87,white],[.87,.94,0xff7632],[.94,1,paint]]){
-     face(color,1,edge(l,0),edge(r,0),edge(r,1),edge(l,1));
-     const seam=(u,v)=>edge(u,v).map((value,i)=>i===1?value+.006:value);
-     face(ink,.9,seam(l,.78),seam(r,.78),seam(r,.81),seam(l,.81));
-     const lower=u=>edge(u,1).map((x,i)=>i===1?x-.046:x);
-     face(color,.64,edge(l,1),edge(r,1),lower(r),lower(l));
+     wing(edge,a,l,r,color);
     }
-    face(paint,1,[a*.03,0,-1.75],[a*.03,.63,-1.76],[a*.03,.63,-1.5],[a*.03,0,-1.17]);
-    face(0x0d6682,1,[0,.63,-1.8],[a*.73,.67,-1.8],[a*.73,.62,-1.8],[0,.58,-1.8]);
-    face(white,1,[0,.63,-1.4],[a*.76,.67,-1.56],[a*.73,.67,-1.8],[0,.63,-1.8]);
+    tail(a);
    }
-   box(0,0,-1.72,.06,.63,.056,0xff6630);
    box(0,-.75,.16,.05,.65,.06,ink);
    oval(0,-.72,.16,.08,.13,.13,ink,n);
   }else{
@@ -650,16 +671,11 @@ function createScene(canvas){
    for(const y of moth?[0,.69]:[0]){
     const edge=(u,k)=>ruby?[a*u*span,-.09+.08*u+.14*Math.max(0,u-.9)*10,.78-.56*u*u-k*(1.35-.92*u*u)]:[a*u*span,y+u*.16,.7-u*sweep-k*(1.06-u*.53)];
     for(const [l,r,c] of bands){
-     face(c,1,edge(l,0),edge(r,0),edge(r,1),edge(l,1));
-     if(quality!=='low'&&l>=.55){
-      const seam=(u,t)=>edge(u,t).map((v,i)=>i===1?v+.006:v);
-      face(ink,.85,seam(l,.76),seam(r,.76),seam(r,.795),seam(l,.795));
-     }
-     face(c,.7,edge(l,1),edge(r,1),edge(r,1).map((v,i)=>i===1?v-.065:v),edge(l,1).map((v,i)=>i===1?v-.065:v));
+     wing(edge,a,l,r,c);
     }
    }
    if(moth)box(a*1.65,.08,0,.05,.7,.05,ink);
-   face(paint,1,[0,.1,-1.05],[a*.98,.15,-1.46],[a*.82,.15,-1.81],[0,.1,-1.75]);
+   tail(a);
    box(a*.42,-.71,.42,.055,.65,.055,ink);
    oval(a*.42,-.69,.42,.095,.16,.16,ink,n);
    oval(a*.42,-.69,.42,.1,.077,.077,white,6);
@@ -669,10 +685,7 @@ function createScene(canvas){
     box(a*.075,.14,-1.53,.018,.36,.044,white);
     if(moth)face(ink,.85,[a*.46,.66,.24],[a*.48,.66,.24],[a*1.64,.16,.25]);
    }
-   face(paint,.89,[a*.045,.1,-1.72],[a*.045,.86,-1.66],[a*.045,.76,-1.42],[a*.045,.1,-.93]);
   }
-  box(0,.15,-1.69,.105,.7,.06,paint);
-  box(0,.54,-1.69,.11,.11,.07,ink);
   box(0,-.21,1.1,.48,.44,.2,ruby?paint:ink);
   oval(0,.22,.11,.208,.258,.65,0x427c95,n);
   oval(0,.035,1.24,.18,.18,.21,paint,n);
@@ -680,13 +693,6 @@ function createScene(canvas){
   // Cap the rear fuselage and rudder. The coloured navigation panels are paint.
   if(!glider){
    face(paint,1,[-.09,-.09,-1.7],[.09,-.09,-1.7],[.09,.11,-1.7],[-.09,.11,-1.7]);
-   box(0,.26,-1.74,.108,.085,.02,white);
-   for(const a of [-1,1]){
-    const tip=[a*.82,.15,-1.81],root=[0,.1,-1.75];
-    const lower=([x,y,z])=>[x,y-.05,z];
-    face(ink,1,root,tip,lower(tip),lower(root));
-    face(white,.95,[a*.51,.14,-1.78],[a*.56,.145,-1.78],[a*.68,.154,-1.39],[a*.61,.151,-1.36]);
-   }
   }
   const blade=(r,k)=>[r*Math.sin(s.spin)+k*Math.cos(s.spin),r*Math.cos(s.spin)-k*Math.sin(s.spin),1.35];
   face(ink,1,blade(-.76,-.045),blade(.76,-.045),blade(.76,.045),blade(-.76,.045));
