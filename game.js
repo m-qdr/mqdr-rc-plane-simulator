@@ -75,7 +75,7 @@
   }
   const initial=(place='field',model='breeze',mode='angle')=>({
     place,model,mode,x:0,y:clearance(model),battery:100,finished:false,z:place==='small'?smallHall.start:place==='hall'?-49:-85,heading:0,bank:0,pitch:0,
-    speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,turn:0,vy:0,spin:0,stall:false
+    speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,yawRate:0,turn:0,vy:0,spin:0,stall:false
   });
   function collision(s){
     if(s.place==='small')return confineSmall(s);
@@ -118,6 +118,36 @@
     }
     return s;
   }
+  // Same local axes as the WebGL mesh, including inverted flight.
+  function basis(h,p,b){
+    const {sin:S,cos:C}=Math;
+    const forward=[S(h)*C(p),S(p),C(h)*C(p)],r=[C(h),0,-S(h)],u=[-S(h)*S(p),C(p),-C(h)*S(p)];
+    return {forward,right:r.map((v,i)=>v*C(b)-u[i]*S(b)),up:u.map((v,i)=>v*C(b)+r[i]*S(b))};
+  }
+  function localTurn(s,dt){
+    const {forward,right,up}=basis(s.heading,s.pitch,s.bank);
+    function rotate(a,b,angle){
+      const c=Math.cos(angle),d=Math.sin(angle);
+      for(let i=0;i<3;i++){
+        const x=a[i],y=b[i];a[i]=c*x+d*y;b[i]=c*y-d*x;
+      }
+    }
+    rotate(forward,up,s.pitchRate*dt);
+    rotate(forward,right,s.yawRate*dt);
+    rotate(up,right,s.rollRate*dt);
+    // Keep the equivalent angle branch nearest the previous heading. At
+    // vertical the heading is free, so retain it and recover roll by projection.
+    const horizontal=Math.hypot(forward[0],forward[2]);
+    let sign=1;
+    if(horizontal>1e-9){
+      const delta=Math.atan2(forward[0],forward[2])-s.heading;
+      sign=Math.cos(delta)<0?-1:1;
+      s.heading+=Math.atan2(sign*Math.sin(delta),sign*Math.cos(delta));
+    }
+    const across=v=>v[0]*Math.cos(s.heading)-v[2]*Math.sin(s.heading);
+    s.pitch=Math.atan2(forward[1],horizontal*sign);
+    s.bank=Math.atan2(across(up),across(right));
+  }
   function step(s,c,dt){
     s.floorHit=0;
     if(s.finished)return s;
@@ -142,13 +172,20 @@
     const pitchCmd=acro?pitch*2.7*gain:wrap(pitch*.62-s.pitch)*3*gain;
     follow('rollRate',s.ground?0:rollCmd,12);
     follow('pitchRate',pitchCmd-(s.stall?.45:0),12);
-    s.bank=wrap(s.bank+s.rollRate*dt);
-    s.pitch=wrap(s.pitch+s.pitchRate*dt);
+    const local=acro&&!s.ground;
+    if(local){
+      follow('yawRate',stick('yaw')*.85*authority,5);
+      localTurn(s,dt);
+    }else{
+      s.yawRate=0;
+      s.bank=wrap(s.bank+s.rollRate*dt);
+      s.pitch=wrap(s.pitch+s.pitchRate*dt);
+    }
     if(s.ground)s.pitch=clamp(s.pitch,0,.24);
     const upright=Math.cos(s.bank)*Math.cos(s.pitch);
     const drag=(m.drag??.009)*s.speed*s.speed+.32+(s.ground?.55:Math.abs(Math.sin(s.bank))*.55);
     s.speed=clamp(s.speed+dt*(m.thrust*s.throttle*power-drag-(s.ground?0:(m.climb??7)*Math.sin(s.pitch))),0,45);
-    follow('turn',stick('yaw')*.85*authority+9.81*Math.sin(s.bank)/Math.max(.5,Math.abs(Math.cos(s.bank)))/Math.max(m.stall,s.speed),5);
+    follow('turn',(local?0:stick('yaw')*.85*authority)+9.81*Math.sin(s.bank)*(local?Math.cos(s.pitch):1)/Math.max(.5,Math.abs(Math.cos(s.bank)))/Math.max(m.stall,s.speed),5);
     s.heading+=s.turn*dt;
     const x0=s.x,y0=s.y,z0=s.z;
     const travel=s.speed*Math.cos(s.pitch)*dt;
@@ -183,6 +220,6 @@
     return s;
   }
   const observerEye=place=>place==='small'?smallHall.eye:place==='hall'?[35.4,1.67,-58.35]:[12,1.75,-65];
-  const game={trees,homes,hangars,lights,observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,smallHall};
+  const game={basis,trees,homes,hangars,lights,observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,smallHall};
   if(typeof module==='object')module.exports=game;else root.RCGame=game;
 })(globalThis);

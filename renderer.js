@@ -511,25 +511,25 @@ function createScene(canvas){
    if(!city)for(let i=1;i<6;i++)mark(a*i,-75,.55,6,white);
   }
  }
- function basis(h,p,b){
-  const {sin:S,cos:C}=Math;
-  const forward=[S(h)*C(p),S(p),C(h)*C(p)],r=[C(h),0,-S(h)],u=[-S(h)*S(p),C(p),-C(h)*S(p)];
-  return {forward,right:r.map((v,i)=>v*C(b)-u[i]*S(b)),up:u.map((v,i)=>v*C(b)+r[i]*S(b))};
- }
- // Filter the moving anchor separately from the aircraft's local orientation.
- // The tiny signed angle residual always follows the short arc through ±pi.
+ const basis=RCGame.basis;
+ // Smooth axes in world space: equivalent signed Euler angles at a pole
+ // must produce exactly the same camera orientation.
  let follow;
- function chase(s,dt){
+ function chase(s,dt,axes){
   const origin=[s.x,s.y,s.z];
-  if(follow?.target!==s)follow={target:s,anchor:origin,amount:s.ground?0:.78,heading:s.heading,pitch:s.pitch,bank:s.bank};
+  if(follow?.target!==s)follow={target:s,anchor:origin,amount:s.ground?0:.78,...axes};
   const elapsed=RCGame.clamp(dt,0,.1);
-  const damp=(key,tau,max)=>{
-   const delta=follow[key]-s[key];
-   const error=Math.atan2(Math.sin(delta),Math.cos(delta))*Math.exp(-elapsed/tau);
-   follow[key]=s[key]+RCGame.clamp(error,-max,max);
-   return follow[key];
-  };
-  const {forward,up,right}=basis(damp('heading',.065,.14),damp('pitch',.054,.16),damp('bank',.072,.23));
+  function smooth(key,tau,max){
+   const diff=follow[key].map((v,i)=>v-axes[key][i]);
+   const factor=Math.min(Math.exp(-elapsed/tau),max/Math.max(1e-8,Math.hypot(...diff)));
+   return axes[key].map((v,i)=>v+factor*diff[i]);
+  }
+  const unit=a=>{const n=Math.hypot(...a);return a.map(v=>v/n)};
+  const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
+  const forward=unit(smooth('forward',.054,.16));
+  const right=unit(cross(smooth('up',.072,.23),forward));
+  const up=cross(forward,right);
+  Object.assign(follow,{forward,up});
   const back=Math.min(3.3,1.72+Math.max(0,canvas.height/canvas.width-1)*1.6);
   const lag=follow.anchor.map((v,i)=>(v-origin[i])*Math.exp(-elapsed/.042));
   const ratio=Math.min(1,.19/Math.max(1e-8,Math.hypot(...lag)));
@@ -583,8 +583,6 @@ function createScene(canvas){
 
   // Correct framing after obstruction by the shortest rotation between
   // the ideal and constrained boom vectors, preserving the local roll.
-  const unit=a=>{const n=Math.hypot(...a);return a.map(v=>v/n)};
-  const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
   const actual=eye.map((v,i)=>v-origin[i]);
   // As the available space tends to zero, ease back to the model axes.
   // The positive bias keeps the shortest rotation defined at contact.
@@ -706,7 +704,7 @@ function createScene(canvas){
   }
   const axes=basis(s.heading,s.pitch,s.bank);
   if(view!=='chase')follow=null;
-  let {cam,eye}=view==='chase'?chase(s,dt):
+  let {cam,eye}=view==='chase'?chase(s,dt,axes):
    {cam:axes,eye:[s.x,s.y+.55*RCGame.scale(s.model),s.z]};
   if(fpv&&place==='hall'){
    eye[0]=RCGame.clamp(eye[0],-37,37);eye[2]=RCGame.clamp(eye[2],-60,60);eye[1]=Math.min(22.5,eye[1]);

@@ -55,6 +55,7 @@ fly(a,{roll:1},120);
 assert.ok(Math.abs(a.bank-1.05)<.01);
 for(const [stick,angle] of [['roll','bank'],['pitch','pitch']]){
  const ac=airborne('acro');
+ ac.bank=0; // isolate a single complete loop or roll for the Euler readout
  let rotation=0;
  for(let i=0;i<165;i++){
   const prev=ac[angle];
@@ -70,6 +71,32 @@ for(const [stick,angle] of [['roll','bank'],['pitch','pitch']]){
  ac.mode='angle';fly(ac,{},150);
  assert.ok(Math.abs(ac[angle])<.01);
 }
+// For banked loops, measure the actual change in aircraft coordinates.
+// Remove the game's separate bank-induced heading drift before projection.
+const dot=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0);
+for(const pitch of [0,89.99,90,90.01,135,179.9,180,-179.9,-90,360]){
+ for(const bank of [-2.9,-.6,0,.6,2.9])for(const sign of [-1,1]){
+  for(const control of ['yaw','pitch','roll']){
+   const s=Object.assign(airborne('acro'),{bank,pitch:pitch*Math.PI/180});
+   const prev=g.basis(s.heading,s.pitch,s.bank);
+   fly(s,{[control]:sign},1);
+   const current=g.basis(s.heading-s.turn/60,s.pitch,s.bank);
+   const change=dot(control==='pitch'?prev.up:prev.right,control==='roll'?current.up:current.forward);
+   assert.ok(change*sign>.001,[pitch,bank,control,change].join(' '));
+  }
+ }
+}
+const tilted=airborne('acro');
+let swept=0;
+for(let i=0;i<165;i++){
+ const prev=g.basis(tilted.heading,tilted.pitch,tilted.bank);
+ fly(tilted,{pitch:1},1);
+ const current=g.basis(tilted.heading-tilted.turn/60,tilted.pitch,tilted.bank);
+ swept+=Math.atan2(dot(current.forward,prev.up),dot(current.forward,prev.forward));
+}
+assert.ok(swept>Math.PI*2);
+tilted.mode='angle';fly(tilted,{},180);
+assert.ok(Math.abs(tilted.pitch)+Math.abs(tilted.bank)<.01);
 console.log('PASS: ANGLE targets and recovery, ACRO neutral and full rolls/loops');
 
 const sizes=['moth','ruby','breeze','dart','glider'];

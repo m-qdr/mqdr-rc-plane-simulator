@@ -17,6 +17,28 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   assert.equal(await ev('isSecureContext'),true);
   // Isolate from any real HID device the host exposes on first activation.
   await ev("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});pollDevices();$('controller').value='';$('controller').dispatchEvent(new Event('change'))");
+  // Use Chrome key events, then compare nose/wing motion in the pre-step FPV frame.
+  for(const [code,control] of [['KeyD','yaw'],['ArrowUp','pitch'],['ArrowRight','roll']]){
+   await cdp('Input.dispatchKeyEvent',{type:'rawKeyDown',key:code==='KeyD'?'d':code,code});
+   const samples=await ev(`(()=>{
+    const gl=canvas.getContext('webgl'),program=gl.getParameter(gl.CURRENT_PROGRAM);
+    const vec=k=>gl.getUniform(program,gl.getUniformLocation(program,k));
+    const result=[],control='${control}',command=getControls(0);
+    for(const deg of [0,85,91,135,179,180,-179,-135,-91,-85,360]){
+      const a=Object.assign(G.initial('field','breeze','acro'),{ground:false,y:75,speed:18,pitch:deg*Math.PI/180});
+      render(a,'fpv');
+      const ref=vec(control==='pitch'?'up':'right');
+      G.step(a,command,1/60);render(a,'fpv');
+      const moved=vec(control==='roll'?'up':'forward');
+      result.push(+moved.reduce((v,x,i)=>v+x*ref[i],0).toFixed(6));
+    }
+    render(sim,view);
+    return result;
+   })()`);
+   await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:code==='KeyD'?'d':code,code});
+   console.log('ACRO local input',control,samples.join(' '));
+   assert.ok(samples.every(v=>v>0&&Math.abs(v-samples[0])<.00001),control+' polarity');
+  }
   assert.ok(await ev('!effects.context'));
   const point=await ev("(()=>{const b=$('start').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()");
   for(const type of ['mousePressed','mouseReleased'])await cdp('Input.dispatchMouseEvent',{type,...point,button:'left',clickCount:1});
