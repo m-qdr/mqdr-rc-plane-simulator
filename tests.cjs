@@ -217,3 +217,11 @@ for(const model of Object.keys(g.models)){
  for(let i=0;i<20;i++)g.step(s,{},.05);
  assert.ok(Math.abs(s.surfaces.roll)<1e-6);
 }
+for(const place of ['field','city','hall','small']){
+ const drift=wind=>{
+  const s=Object.assign(g.initial(place),{wind,ground:false,y:3,speed:10});
+  g.step(s,{},.05);return s.x;
+ };
+ assert.equal(drift(0),0);
+ assert.equal(drift(1)>0&&drift(-1)<0,['field','city'].includes(place));
+}

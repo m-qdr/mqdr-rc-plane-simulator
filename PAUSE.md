@@ -15,3 +15,4 @@ Next requested work:
 3. Continue iterative visual refinement as requested, committing each usable stage. Tests exclusively in headless Chrome with isolated temporary profile; no browser windows or persistent HTTP servers.
 4. On completion update README/version, commit and remove this checkpoint.
 Этап рулей завершён. Далее погода, экранные стики и системные геймпады.
+Погода завершена. Остались мобильный ввод и системные геймпады.

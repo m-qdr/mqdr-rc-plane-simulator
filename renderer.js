@@ -29,6 +29,7 @@ function createScene(canvas){
  varying highp vec3 tint,ray;
  uniform sampler2D grain,occlusion;
  uniform vec3 eye;
+ uniform float weather,ticks,drift;
  uniform float layer,indoor,detail,castEnabled,opacity;
  vec3 skyColor(vec3 v){
    float sun=max(0.,dot(v,normalize(vec3(.42,.24,1.))));
@@ -41,6 +42,11 @@ function createScene(canvas){
    vec3 cloud=mix(vec3(.63,.71,.83),vec3(1.,.985,.934),smoothstep(.47,.66,billow+.065*n.b));
    cloud+=vec3(.25,.16,.07)*smoothstep(.46,.51,billow)*(1.-smoothstep(.51,.56,billow));
    base=mix(base,cloud,cover*.94);
+   if(weather>2.5)return vec3(.77,.82,.85);
+   if(weather>.5){
+     vec3 overcast=mix(vec3(.49,.58,.69),vec3(.94,.96,1.),smoothstep(.31,.65,billow));
+     return mix(vec3(.78,.83,.89),overcast,smoothstep(0.,.16,v.y))*(weather>1.5?.68:1.);
+   }
    return base+vec3(.37,.19,.048)*pow(sun,27.)+vec3(.6,.47,.29)*pow(sun,370.)+vec3(.7)*smoothstep(.9994,.9996,sun);
  }
  vec3 surface(vec3 c,vec2 p,float dist){
@@ -72,11 +78,21 @@ function createScene(canvas){
    }
    return c;
  }
+ vec3 drops(vec3 c){
+   if(weather!=2.)return c;
+   vec2 p=gl_FragCoord.xy;
+   p.x+=p.y*drift*.12;
+   p.y+=ticks*585.;
+   vec2 cell=floor(p/vec2(24.,71.));
+   vec2 seed=texture2D(grain,(mod(cell,256.)+.5)/256.).gb;
+   vec2 d=abs(mod(p,vec2(24.,71.))-vec2(3.,11.)-seed*vec2(18.,48.));
+   return mix(c,vec3(.8,.9,1.),.32*(1.-smoothstep(0.,1.2,d.x))*(1.-smoothstep(0.,10.,d.y)));
+ }
  void main(){
    vec3 v=normalize(ray);
    float dist=1./gl_FragCoord.w;
    if(tint.r<0.){
-     gl_FragColor=vec4(skyColor(v),1.);
+     gl_FragColor=vec4(drops(skyColor(v)),1.);
      return;
    }
    vec3 c=tint;
@@ -116,7 +132,12 @@ function createScene(canvas){
    if(indoor<.5){
      float mist=1.-exp(-max(0.,dist-10.)*.0025);
      vec3 haze=mix(vec3(.61,.75,.87),vec3(1.,.83,.62),pow(max(0.,dot(v,normalize(vec3(.42,.24,1.)))),9.));
-     c=mix(c,haze,mist);
+     if(weather>2.5)c=mix(c,vec3(.77,.82,.85),1.-exp(-max(0.,dist-2.)*.049));
+     else if(weather>.5){
+       float light=weather>1.5?.68:1.;
+       c=mix(c*vec3(.84,.91,1.)*light,vec3(.78,.83,.89)*light,1.-exp(-dist*(weather>1.5?.014:.005)));
+     }else c=mix(c,haze,mist);
+     c=drops(c);
    }
    gl_FragColor=vec4(c,1.);
  }`);
@@ -739,6 +760,9 @@ function createScene(canvas){
   gl.uniform2f(uniform('scale'),zoom*canvas.height/canvas.width,zoom);
   // First quad owns ground depth. Paint decals and shadow before any solids.
   const shadow=plane(s,axes),total=upload(craft,gl.DYNAMIC_DRAW);
+  gl.uniform1f(uniform('weather'),RCGame.outdoors(place)?({cloud:1,rain:2,fog:3}[s.weather]||0):0);
+  gl.uniform1f(uniform('ticks'),s.elapsed);
+  gl.uniform1f(uniform('drift'),s.wind);
   gl.uniform1f(uniform('indoor'),place==='small'?1:place==='hall'?2.5:0);
   gl.uniform1f(uniform('detail'),quality==='low'?0:1);
   gl.uniform1f(uniform('castEnabled'),shadows?1:0);

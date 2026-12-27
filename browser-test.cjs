@@ -37,6 +37,30 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
       return true;
     }finally{gl.bufferData=upload;render(sim,view)}
   })()`),true,'all control surfaces move in WebGL');
+  const climate=await ev("[sim.weather,sim.wind]");
+  assert.deepEqual(await ev("((d)=>[d.weather,+d.wind])(JSON.parse(localStorage.getItem(settingsKey)))"),climate);
+  assert.equal(await ev(`(()=>{
+    const select=(id,value)=>{$(id).value=value;$(id).dispatchEvent(new Event('change'))};
+    for(const place of ['city','field']){
+      select('place',place);select('wind','-2');
+      const frames=new Set();
+      for(const sky of ['clear','cloud','fog','rain']){
+        select('weather',sky);render(sim,view);frames.add(canvas.toDataURL('image/jpeg',.4));
+      }
+      sim.elapsed+=.05;render(sim,view);frames.add(canvas.toDataURL('image/jpeg',.4));
+      if(frames.size!==5)return false;
+    }
+    for(const place of ['hall','small']){
+      select('place',place);
+      if(!$('outside').hidden||sim.wind||sim.weather!=='clear')return false;
+    }
+    select('place','field');return sim.weather==='rain'&&sim.wind===-2;
+  })()`),true);
+  await cdp('Page.reload');await wait(650);
+  for(let i=0;i<60&&!await ev('!!window.RCGame && document.readyState==="complete"');i++)await wait(100);
+  assert.deepEqual(await ev('[sim.weather,sim.wind]'),['rain',-2]);
+  await ev("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});$('wind').value='0';$('weather').value='clear';$('weather').dispatchEvent(new Event('change'))");
+  console.log('PASS Chrome: weather frames, rain motion, indoor exclusion and persistence');
   // Use Chrome key events, then compare nose/wing motion in the pre-step FPV frame.
   for(const [code,control] of [['KeyD','yaw'],['ArrowUp','pitch'],['ArrowRight','roll']]){
    await cdp('Input.dispatchKeyEvent',{type:'rawKeyDown',key:code==='KeyD'?'d':code,code});

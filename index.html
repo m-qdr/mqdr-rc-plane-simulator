@@ -9,6 +9,10 @@
 <option value="acro">ACRO · скорость вращения</option>
 </select></label>
 <p id="mode-help" class="muted small" aria-live="polite"></p>
+<div id="outside">
+<label>Погода<select id="weather"><option value="clear">Ясно</option><option value="cloud">Облачно</option><option value="rain">Дождь</option><option value="fog">Туман</option></select></label>
+<label>Ветер поперёк полосы<select id="wind"><option value="0">Штиль</option><option value="-1">← Слабый</option><option value="1">Слабый →</option><option value="-2">← Сильный</option><option value="2">Сильный →</option></select></label>
+</div>
 <details id="graphics"><summary>Графика</summary>
 <label>Качество<select id="quality"><option value="medium">Среднее</option><option value="low">Низкое</option><option value="high">Высокое</option></select></label>
 <label><input id="shadows" type="checkbox" checked> Тени самолёта и окружения</label>

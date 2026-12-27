@@ -73,9 +73,10 @@
     }
     return false;
   }
+  const outdoors=place=>place==='field'||place==='city';
   const initial=(place='field',model='breeze',mode='angle')=>({
     place,model,mode,x:0,y:clearance(model),battery:100,finished:false,z:place==='small'?smallHall.start:place==='hall'?-49:-85,heading:0,bank:0,pitch:0,
-    surfaces:{roll:0,pitch:0,yaw:0},speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,yawRate:0,turn:0,vy:0,spin:0,stall:false
+    weather:"clear",wind:0,elapsed:0,surfaces:{roll:0,pitch:0,yaw:0},speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,yawRate:0,turn:0,vy:0,spin:0,stall:false
   });
   function collision(s){
     if(s.place==='small')return confineSmall(s);
@@ -152,6 +153,7 @@
     s.floorHit=0;
     if(s.finished)return s;
     dt=clamp(finite(dt),0,.05);
+    s.elapsed+=dt;
     for(const axis of ['roll','pitch','yaw']){
       const target=s.crashed?0:clamp(finite(c[axis]),-1,1);
       s.surfaces[axis]+=(target-s.surfaces[axis])*(1-Math.exp(-18*dt));
@@ -194,6 +196,9 @@
     const x0=s.x,y0=s.y,z0=s.z;
     const travel=s.speed*Math.cos(s.pitch)*dt;
     s.x+=Math.sin(s.heading)*travel;
+    if(!s.ground&&outdoors(s.place)&&s.wind){
+      s.x+=s.wind*(.76+.14*Math.sin(s.elapsed*1.7))*dt;
+    }
     s.z+=Math.cos(s.heading)*travel;
     if(s.ground&&s.speed>m.stall*1.17&&s.pitch>.075&&s.speed*Math.sin(s.pitch)>.45)s.ground=false;
     if(!s.ground){
@@ -224,6 +229,6 @@
     return s;
   }
   const observerEye=place=>place==='small'?smallHall.eye:place==='hall'?[35.4,1.67,-58.35]:[12,1.75,-65];
-  const game={basis,trees,homes,hangars,lights,observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,smallHall};
+  const game={outdoors,basis,trees,homes,hangars,lights,observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,smallHall};
   if(typeof module==='object')module.exports=game;else root.RCGame=game;
 })(globalThis);

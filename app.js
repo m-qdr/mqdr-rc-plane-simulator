@@ -22,8 +22,12 @@ function loadSettings(){
    invert:readSetting(legacyKeys[2])};
   // v0.9 only recorded a keyboard flag. Never guess a joystick from false.
  }
- for(const id of ['place','model','mode','quality']){
+ for(const id of ['place','model','mode','quality','weather','wind']){
   const select=$(id);
+  if(['weather','wind'].includes(id)&&!Array.from(select.options).some(o=>o.value===data[id])){
+   select.selectedIndex=Math.floor(Math.random()*select.length);
+   continue;
+  }
   select.value=Array.from(select.options).some(o=>o.value===data[id])?data[id]:select.options[0].value;
  }
  const axes=G.defaults();
@@ -44,7 +48,7 @@ let sim=G.initial($('place').value,$('model').value,$('mode').value),input=prefe
 let preferredId=preferences.device,activeId=null;
 function save(){
  // Persist only explicit preferences. Flight state and Gamepad indices are transient.
- const data={quality:$('quality').value,shadows:$('shadows').checked,place:$('place').value,model:$('model').value,mode:$('mode').value,view,
+ const data={weather:$('weather').value,wind:$('wind').value,quality:$('quality').value,shadows:$('shadows').checked,place:$('place').value,model:$('model').value,mode:$('mode').value,view,
   axes:input,invert:invertKeys.checked,device:preferredId,level:Number($('volume').value),
   muted:$('mute').getAttribute('aria-pressed')==='true'};
  try{localStorage.setItem(settingsKey,JSON.stringify(data))}catch{unavailable()}
@@ -112,7 +116,17 @@ const effects=createEffects($('volume'),$('mute'),$('level'),preferences,save);
 for(const id of ['volume','mute'])$(id).addEventListener('pointerup',()=>{if(running)requestAnimationFrame(()=>canvas.focus({preventScroll:true}))});
 function pause(msg='Пауза'){running=false;effects.setActive(false);$('overlay').hidden=false;$('start').textContent=sim.finished?'Начать заново':'Продолжить';$('game-state').textContent=msg;$('pause').textContent='▶';key.clear()}
 function play(){if(sim.finished)reset();running=true;effects.setActive(true);last=0;$('overlay').hidden=true;$('pause').textContent='Ⅱ';$('game-state').textContent='В полёте';canvas.focus({preventScroll:true})}
-function reset(){sim=G.initial($('place').value,$('model').value,$('mode').value);keyboardThrottle=0;pause('Готов к полёту');$('start').textContent='Начать полёт'}
+function atmosphere(){
+ const outside=G.outdoors(sim.place);
+ $('outside').hidden=!outside;
+ sim.weather=outside?$('weather').value:'clear';
+ sim.wind=outside?Number($('wind').value):0;
+}
+$('weather').onchange=$('wind').onchange=()=>{
+ atmosphere();save();
+ if(running)canvas.focus({preventScroll:true});
+};
+function reset(){sim=G.initial($('place').value,$('model').value,$('mode').value);atmosphere();keyboardThrottle=0;pause('Готов к полёту');$('start').textContent='Начать полёт'}
 function camera(){
  view={chase:'fpv',fpv:'los',los:'chase'}[view];
  $('scene-camera').textContent=$('camera').textContent=views[view];save();
@@ -203,7 +217,7 @@ function setup(){
 $('place').onchange=$('model').onchange=()=>{setup();save()};
 $('clear-settings').onclick=()=>{
  pause();
- for(const id of ['place','model','mode','quality'])$(id).selectedIndex=0;
+ for(const id of ['place','model','mode','quality','weather','wind'])$(id).selectedIndex=0;
  $('shadows').checked=true;resize();previous='';
  view='chase';padIndex=activeId=preferredId=null;deviceSignature=null;
  invertKeys.checked=false;input=G.defaults();effects.reset();
@@ -220,7 +234,7 @@ $('quality').onchange=$('shadows').onchange=()=>{
  if(running)canvas.focus({preventScroll:true});
 };
 function draw(dt){
- const signature=[W,H,dpr,sim.place,sim.model,sim.x,sim.y,sim.z,sim.pitch,sim.bank,sim.heading,sim.spin,view].join('/');
+ const signature=[W,H,dpr,sim.place,sim.model,sim.x,sim.y,sim.z,sim.pitch,sim.bank,sim.heading,sim.spin,sim.weather,sim.wind,sim.elapsed,view].join('/');
  if(previous!==signature||running)render(sim,view,dt);
  previous=signature;
  if(running)$('game-state').textContent=sim.crashed?'Падение':!sim.battery?'АКБ разряжена':sim.ground?'На земле':sim.stall?'Малая скорость':'В полёте';
