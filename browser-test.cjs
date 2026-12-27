@@ -26,10 +26,25 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
    return {id:id+1,x:r.x+r.width*.7,y:r.y+r.height*.28}
   })`);
   const fingers=(type,touchPoints)=>cdp('Input.dispatchTouchEvent',{type,touchPoints});
-  await fingers('touchStart',points);
-  assert.ok(await ev('virtual.throttle>.7&&virtual.pitch>.4&&virtual.roll>.4&&virtual.yaw>.4&&getControls(0).pitch>0'));
-  await fingers('touchEnd',[]);
-  assert.ok(await ev('virtual.throttle>.7&&!virtual.pitch&&!virtual.roll&&!virtual.yaw'));
+  const down=points.map(p=>({...p}));
+  down[1].y+=await ev("$('right-stick').getBoundingClientRect().height*.44");
+  async function sweep(sign){
+   await fingers('touchStart',points);
+   const up=await ev('getControls(0)');
+   assert.ok(up.pitch*sign>.4&&up.roll>.4&&up.throttle>.7&&up.yaw>.4);
+   await fingers('touchMove',down);
+   const moved=await ev('getControls(0)');
+   assert.ok(moved.pitch*sign<-.4&&await ev('virtual.pitch<0'));
+   for(const axis of ['roll','throttle','yaw'])assert.equal(moved[axis],up[axis]);
+   await fingers('touchEnd',[]);
+   assert.ok(await ev('virtual.throttle>.7&&!getControls(0).pitch&&!virtual.roll&&!virtual.yaw'));
+  }
+  assert.ok(await ev("!invertTouch.checked&&!$('touch-pitch-option').hidden"));
+  await sweep(1);
+  await clickUI('#touch-invert');
+  assert.ok(await ev("invertTouch.checked&&!invertKeys.checked&&input.pitch.invert"));
+  await ev("canvas.scrollIntoView({block:'start'})");
+  await sweep(-1);
   await fingers('touchStart',points);
   await fingers('touchCancel',[]);
   assert.ok(await ev('Object.values(virtual).every(v=>v===0)'));
@@ -40,9 +55,9 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   await cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
   await cdp('Emulation.clearDeviceMetricsOverride');
   await cdp('Page.reload');await wait(1000);
-  assert.ok(await ev("touch.checked&&sticks.hidden&&!virtual.throttle"));
+  assert.ok(await ev("touch.checked&&invertTouch.checked&&sticks.hidden&&!virtual.throttle&&!invertKeys.checked&&input.pitch.invert"));
   await ev("$('touch-mode').click();Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]})");
-  console.log('PASS Chrome: multitouch, throttle hold, cancel, blur and reload');
+  console.log('PASS Chrome: independent touch pitch up/down, multitouch, throttle hold, cancel, blur and reload');
   assert.ok(await ev(`(()=>{
    const bt={id:'Bluetooth Gamepad',connected:true,index:4,axes:[-.6,.7,.1,1]};
    Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[null,bt]});

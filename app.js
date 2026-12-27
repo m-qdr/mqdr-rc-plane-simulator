@@ -38,6 +38,7 @@ function loadSettings(){
  }
  $('shadows').checked=data.shadows!==false;
  invertKeys.checked=data.invert===true;
+ $('touch-invert').checked=data.touchInvert===true;
  $('touch-mode').checked=typeof data.touch==='boolean'?data.touch:!data.device&&matchMedia('(pointer:coarse)').matches;
  return {axes,view:typeof data.view==='string'&&Object.hasOwn(views,data.view)?data.view:'chase',
   device:typeof data.device==='string'&&data.device.trim()&&data.device.length<=512?data.device:null,
@@ -65,7 +66,7 @@ populateFleet();
 const preferences=loadSettings();
 let sim=selectedPlane(),input=preferences.axes,
  padIndex=null,running=false,view=preferences.view,keyboardThrottle=0,last=0;
-const touch=$('touch-mode'),sticks=$('sticks');
+const invertTouch=$('touch-invert'),touch=$('touch-mode'),sticks=$('sticks');
 const virtual={throttle:0,yaw:0,roll:0,pitch:0};
 const padsUI=['left-stick','right-stick'].map((id,index)=>{
  const el=$(id),x=index?'roll':'yaw',y=index?'pitch':'throttle';
@@ -105,6 +106,7 @@ function clearSticks(){
  padsUI.forEach(release=>release(true));
  sticks.hidden=!running||!touch.checked||padIndex!==null;
 }
+invertTouch.onchange=()=>{controlHint();save()};
 touch.onchange=()=>{
  preferredId=activeId=padIndex=null;$('controller').value='';keyboardThrottle=0;
  if(running)pause('Устройство изменено');
@@ -113,7 +115,7 @@ touch.onchange=()=>{
 let padUnavailable=false,preferredId=touch.checked?null:preferences.device,activeId=null;
 function save(){
  // Persist only explicit preferences. Flight state and Gamepad indices are transient.
- const data={touch:touch.checked,weather:$('weather').value,wind:$('wind').value,quality:$('quality').value,shadows:$('shadows').checked,place:$('place').value,model:$('model').value,mode:$('mode').value,view,
+ const data={touchInvert:invertTouch.checked,touch:touch.checked,weather:$('weather').value,wind:$('wind').value,quality:$('quality').value,shadows:$('shadows').checked,place:$('place').value,model:$('model').value,mode:$('mode').value,view,
   axes:input,invert:invertKeys.checked,device:preferredId,level:Number($('volume').value),
   muted:$('mute').getAttribute('aria-pressed')==='true'};
  try{localStorage.setItem(settingsKey,JSON.stringify(data))}catch{unavailable()}
@@ -238,7 +240,8 @@ function getControls(dt){const p=pads().find(i=>i.index===padIndex&&i.id===activ
  $('axis-info').textContent=p?'Доступно осей: '+p.axes.length+'. Двигай стиками и выбери соответствующую ось.':touch.checked?'Активны экранные стики.':'Настройки осей сохраняются в браузере. Подключи джойстик для проверки.';
  if(p){if($('raw-panel').open) $('raw-axes').textContent=Array.from(p.axes,(v,i)=>'Axis '+i+': '+(Number.isFinite(v)?v.toFixed(2):'—')).join('  ·  ');return G.controls(p.axes,input)}
  $('raw-axes').textContent='Нет данных';
- if(touch.checked)return {...virtual};
+ // Keep the knob under the finger. Only transform the outgoing touch command.
+ if(touch.checked)return {...virtual,pitch:invertTouch.checked?-virtual.pitch:virtual.pitch};
  if(running)keyboardThrottle=G.clamp(keyboardThrottle+(pressed('KeyW')-pressed('KeyS'))*dt*.55,0,1);
  return {roll:pressed('ArrowRight')-pressed('ArrowLeft'),pitch:(pressed('ArrowUp')-pressed('ArrowDown'))*(invertKeys.checked?-1:1),yaw:pressed('KeyD')-pressed('KeyA'),throttle:keyboardThrottle};
 }
@@ -300,7 +303,9 @@ function setup(){
  controlHint();
 }
 function controlHint(){
- document.querySelector('.start p:last-of-type').textContent=(touch.checked?'Слева добавь газ, затем плавно подними правый стик. ':'W — разгон, '+(invertKeys.checked?'↓':'↑')+' — поднять нос. ')+(sim.place==='small'?'Зал 28 × 16 м, потолок 7 м. Выбери «Мяту» или «Рубин» и начинай поворот сразу после взлёта.':sim.place==='hall'?'Для зала выбери «Мяту». После взлёта снизь газ и начни разворот.':'Для поворота плавно накрени самолёт.');
+ $('touch-pitch-option').hidden=!touch.checked;
+ $('touch-direction').textContent=invertTouch.checked?'Правый вниз поднимает нос.':'Правый вверх поднимает нос.';
+ document.querySelector('.start p:last-of-type').textContent=(touch.checked?'Слева добавь газ, затем плавно '+(invertTouch.checked?'опусти':'подними')+' правый стик. ':'W — разгон, '+(invertKeys.checked?'↓':'↑')+' — поднять нос. ')+(sim.place==='small'?'Зал 28 × 16 м, потолок 7 м. Выбери «Мяту» или «Рубин» и начинай поворот сразу после взлёта.':sim.place==='hall'?'Для зала выбери «Мяту». После взлёта снизь газ и начни разворот.':'Для поворота плавно накрени самолёт.');
 }
 $('place').onchange=$('model').onchange=()=>{setup();save()};
 $('clear-settings').onclick=()=>{
@@ -308,7 +313,7 @@ $('clear-settings').onclick=()=>{
  for(const id of ['place','model','mode','quality','weather','wind'])$(id).selectedIndex=0;
  $('shadows').checked=true;resize();previous='';
  view='chase';padIndex=activeId=preferredId=null;deviceSignature=null;
- touch.checked=false;invertKeys.checked=false;input=G.defaults();effects.reset();
+ touch.checked=false;invertTouch.checked=false;invertKeys.checked=false;input=G.defaults();effects.reset();
  buildAxes();pollDevices();setup();
  try{
   for(const key of [...legacyKeys,settingsKey])localStorage.removeItem(key);
