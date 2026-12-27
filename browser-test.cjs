@@ -17,6 +17,55 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   assert.equal(await ev('isSecureContext'),true);
   // Isolate from any real HID device the host exposes on first activation.
   await ev("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});pollDevices();$('controller').value='';$('controller').dispatchEvent(new Event('change'))");
+  if(process.argv.includes('--graphics-only')){
+   const baseline=process.argv.includes('--baseline');
+   const levels=baseline?['high']:['low','medium','high','ultra'];
+   const scenes=[
+    ['field','breeze',6,2.4,-81,.42,.015,-.17],
+    ['city','ruby',-3,6,-85,.34,.04,.16],
+    ['small','moth',0,1.4,-10,.18,.045,.13],
+    ['hall','glider',0,6,-43,.22,0,.13],
+    ['china','dart',0,8,-60,0,0,0]
+   ];
+   await ev(`window.sheet=document.createElement('canvas');sheet.width=600;sheet.height=5*380;
+    $('graphics').open=true;$('weather').value='clear';$('wind').value='0';$('overlay').hidden=true;`);
+   for(const quality of levels){
+    const times=[];
+    for(const [row,scene] of scenes.entries()){
+     const [place,model,x,y,z,heading,pitch,bank]=scene;
+     const report=await ev(`(async()=>{
+      $('quality').value='${quality}';$('quality').dispatchEvent(new Event('change'));
+      $('model').value='${model}';$('place').value='${place}';$('place').dispatchEvent(new Event('change'));
+      $('overlay').hidden=true;
+      Object.assign(sim,${JSON.stringify({x,y,z,heading,pitch,bank,ground:false,elapsed:1.2})});
+      await new Promise(requestAnimationFrame);
+      const ctx=sheet.getContext('2d'),gl=canvas.getContext('webgl');
+      render(sim,'chase',0);
+      const h=600*canvas.height/canvas.width;
+      ctx.drawImage(canvas,0,(h-380)/2*canvas.width/600,canvas.width,380*canvas.width/600,0,${row*380},600,380);
+      const samples=new Uint8Array(4);
+      gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,samples);
+      const start=performance.now();
+      for(let j=0;j<3;j++){
+       sim.z+=.025;sim.elapsed+=.025;render(sim,'chase',.025);
+       gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,samples);
+      }
+      return [gl.getError(),Math.round((performance.now()-start)/3),canvas.width,$('quality').value];
+     })()`);
+     assert.equal(report[0],0);assert.equal(report[3],quality);times.push(report[1]);
+    }
+    console.log(quality,'ms/frame measured with readback',times);
+    const jpeg=await ev("sheet.toDataURL('image/jpeg',.93).split(',')[1]");
+    assert.ok(jpeg.length>50000);
+    if(process.argv.includes('--save-sheet'))fs.writeFileSync('comparisons/'+(baseline?'v018-':'v019-')+quality+'.jpg',Buffer.from(jpeg,'base64'));
+   }
+   if(!baseline){
+    const origin=await ev('performance.timeOrigin');await cdp('Page.reload');
+    for(let i=0;i<100;i++){await wait(100);if(await ev(`performance.timeOrigin!==${origin}&&document.readyState==='complete'&&!!window.RCGame`))break}
+    assert.equal(await ev("$('quality').value"),'ultra');
+   }
+   assert.deepEqual(errors,[]);return;
+  }
   if(process.argv.includes('--releases-only')){
    const versions=fs.readFileSync(path.join(__dirname,'CHANGELOG.md'),'utf8').split(/\r?\n/).filter(v=>v.startsWith('## ')).map(v=>v.slice(3));
    const tap=async(code,key,vk)=>{

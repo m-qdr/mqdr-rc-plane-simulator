@@ -251,7 +251,34 @@ function monitor(c){
  $('battery').classList.toggle('low',sim.battery<=15);
  for(const k of Object.keys(input)){const el=document.querySelector('[data-axis="'+k+'"]');const v=c[k],i=el.querySelector('i');if(k==='throttle'){i.style.left='0%';i.style.width=100*v+'%'}else{i.style.left=(50+50*Math.min(0,v))+'%';i.style.width=Math.abs(v)*50+'%'}el.querySelector('.axis-text').textContent=Math.round(v*100)+'%'}$('speed').textContent=Math.round(sim.speed*3.6);$('height').textContent=Math.max(0,Math.round(sim.y-G.clearance(sim.model)));$('power').textContent=Math.round(c.throttle*100)}
 let W=0,H=0,dpr=1;
-function resize(){const r=canvas.getBoundingClientRect();dpr=Math.min(2,(window.devicePixelRatio||1)*({low:.7,medium:1,high:1.35}[$('quality').value]));W=r.width;H=r.height;canvas.width=Math.max(1,Math.round(W*dpr));canvas.height=Math.max(1,Math.round(H*dpr));}
+let resolutionFactor=1,slowFrames=0,fastFrames=0;
+const qualityInfo=$('quality-info'),normalHint=qualityInfo.textContent;
+function resize(){
+ const r=canvas.getBoundingClientRect(),quality=$('quality').value;
+ const native=window.devicePixelRatio||1;
+ W=r.width;H=r.height;
+ dpr=Math.min(2,native*({low:.7,medium:1,high:1.35,ultra:1.6}[quality]));
+ let hint=normalHint;
+ if(quality==='ultra'){
+  const budget=Math.sqrt(3800000/Math.max(1,W*H));
+  dpr=Math.min(dpr,budget,4096/Math.max(1,W,H))*resolutionFactor;
+  hint='Улучшенные материалы и тени. Адаптивное разрешение · '+Math.round(W*dpr)+' × '+Math.round(H*dpr)+'.';
+ }
+ if(qualityInfo.textContent!==hint)qualityInfo.textContent=hint;
+ const width=Math.max(1,Math.round(W*dpr)),height=Math.max(1,Math.round(H*dpr));
+ if(canvas.width!==width)canvas.width=width;
+ if(canvas.height!==height)canvas.height=height;
+}
+// Use raw frame intervals only for graphics. Keep the selected preset and physics clock.
+function adaptResolution(ms){
+ if(!running||$('quality').value!=='ultra'||ms<=0)return;
+ slowFrames=ms>37?slowFrames+1:Math.max(0,slowFrames-2);
+ fastFrames=ms<21?fastFrames+1:0;
+ if(slowFrames<30&&fastFrames<240)return;
+ const factor=G.clamp(resolutionFactor+(slowFrames>=30?-.15:.05),.55,1);
+ slowFrames=fastFrames=0;
+ if(factor!==resolutionFactor){resolutionFactor=factor;resize()}
+}
 new ResizeObserver(resize).observe(canvas);resize();
 const viewport=canvas.closest('.view'),expand=$('expand');
 const supported=()=>document.fullscreenEnabled&&viewport.requestFullscreen;
@@ -323,6 +350,7 @@ $('clear-settings').onclick=()=>{
 setup();save();
 let previous='';
 $('quality').onchange=$('shadows').onchange=()=>{
+ resolutionFactor=1;slowFrames=fastFrames=0;
  previous='';resize();save();
  if(running)canvas.focus({preventScroll:true});
 };
@@ -332,7 +360,7 @@ function draw(dt){
  previous=signature;
  if(running)$('game-state').textContent=sim.crashed?'Падение':!sim.battery?'АКБ разряжена':sim.ground?'На земле':sim.stall?'Малая скорость':'В полёте';
 }
-function frame(t){let dt=last?Math.min(.05,(t-last)/1000):0;last=t;pollDevices();let c=getControls(dt);if(running){const falling=sim.crashed;G.step(sim,c,dt);effects.update(sim,!falling&&sim.crashed,view);if(sim.finished)pause('Полёт окончен')}monitor(c);draw(dt);requestAnimationFrame(frame)}
+function frame(t){if(last)adaptResolution(t-last);let dt=last?Math.min(.05,(t-last)/1000):0;last=t;pollDevices();let c=getControls(dt);if(running){const falling=sim.crashed;G.step(sim,c,dt);effects.update(sim,!falling&&sim.crashed,view);if(sim.finished)pause('Полёт окончен')}monitor(c);draw(dt);requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
 
 // Workshop drafts stay separate from the paused flight until saved.

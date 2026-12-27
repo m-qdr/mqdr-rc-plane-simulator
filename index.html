@@ -41,9 +41,9 @@
 <label>Ветер поперёк полосы<select id="wind"><option value="0">Штиль</option><option value="-1">← Слабый</option><option value="1">Слабый →</option><option value="-2">← Сильный</option><option value="2">Сильный →</option></select></label>
 </div>
 <details id="graphics"><summary>Графика</summary>
-<label>Качество<select id="quality"><option value="medium">Среднее</option><option value="low">Низкое</option><option value="high">Высокое</option></select></label>
+<label>Качество<select id="quality" aria-describedby="quality-info"><option value="medium">Среднее</option><option value="low">Низкое</option><option value="high">Высокое</option><option value="ultra">Самый высокий</option></select></label>
 <label><input id="shadows" type="checkbox" checked> Тени самолёта и окружения</label>
-<p class="muted small">Качество меняет разрешение и детализацию. Препятствия остаются на месте.</p></details>
+<p id="quality-info" class="muted small" role="status">Качество меняет разрешение и детализацию. Препятствия остаются на месте.</p></details>
 <div class="sound"><label for="volume">Громкость <output id="level" for="volume">35%</output></label>
 <input type="range" id="volume" min="0" max="100" value="35">
 <button id="mute" type="button">Выключить звук</button></div>

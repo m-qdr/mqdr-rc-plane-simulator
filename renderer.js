@@ -41,6 +41,18 @@ function createScene(canvas){
    float cover=smoothstep(.45,.566,billow)*smoothstep(.005,.14,v.y);
    vec3 cloud=mix(vec3(.63,.71,.83),vec3(1.,.985,.934),smoothstep(.47,.66,billow+.065*n.b));
    cloud+=vec3(.25,.16,.07)*smoothstep(.46,.51,billow)*(1.-smoothstep(.51,.56,billow));
+   if(detail>1.5){
+     vec3 wisps=texture2D(grain,uv*3.7+vec2(.16,.29)).rgb;
+     float billows=billow+.12*(wisps.r-.5);
+     cover=smoothstep(.432,.555,billows)*smoothstep(.0,.13,v.y);
+     cloud=mix(vec3(.48,.61,.75),vec3(1.,.98,.88),smoothstep(.39,.72,billows+.14*wisps.g));
+     cloud+=vec3(.19,.14,.08)*(1.-smoothstep(0.,.052,abs(billows-.503)));
+     if(detail>2.5){
+       vec2 veil=uv*vec2(1.7,6.4);
+       float ice=smoothstep(.47,.71,texture2D(grain,veil).r)*smoothstep(.07,.55,v.y);
+       base=mix(base,vec3(.9,.96,1.),ice*.39);
+     }
+   }
    base=mix(base,cloud,cover*.94);
    if(weather>2.5)return vec3(.77,.82,.85);
    if(weather>.5){
@@ -288,7 +300,7 @@ function createScene(canvas){
  gl.uniform1i(uniform('occlusion'),1);
  function bakeShadows(){
   const outdoors=place==='china'?[]:RCGame.trees[place];
-  const size=outdoors&&shadows?1024:1;
+  const size=outdoors&&shadows?(quality==='ultra'&&gl.getParameter(gl.MAX_TEXTURE_SIZE)>=2048?2048:1024):1;
   const sheet=document.createElement('canvas');
   sheet.width=sheet.height=size;
   const g=sheet.getContext('2d');
@@ -319,7 +331,7 @@ function createScene(canvas){
   const soft=document.createElement('canvas');
   soft.width=soft.height=size;
   const ctx=soft.getContext('2d');
-  ctx.filter='blur(1px)';ctx.drawImage(sheet,0,0);
+  ctx.filter=size===2048?'blur(2.6px)':'blur(1px)';ctx.drawImage(sheet,0,0);
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,mask);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,soft);
   for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,axis,gl.CLAMP_TO_EDGE);
@@ -333,7 +345,7 @@ function createScene(canvas){
  }
  function tree({x,z,h,trunk,lobes,tone}){
   const palette=[0x6d9b48,0x297a67,0xb7b43e,0x519754,0xe58d34];
-  const n=quality==='low'?4:quality==='high'?9:6;
+  const n=quality==='ultra'?12:quality==='low'?4:(quality==='high'||quality==='ultra')?9:6;
   box(x,0,z,trunk*1.8,h*.62,trunk*1.8,0x83533d);
   for(const [i,c] of lobes.entries()){
    if(i&&quality!=='low'){
@@ -350,7 +362,7 @@ function createScene(canvas){
     }
    }else{
     oval(c.x,c.y,c.z,c.r,c.ry,c.r,color,n);
-    if(quality==='high'&&Math.abs(x)<80)for(let j=0;j<4;j++){
+    if((quality==='high'||quality==='ultra')&&Math.abs(x)<80)for(let j=0;j<4;j++){
      const t=j*Math.PI*.5+x;
      oval(c.x+Math.sin(t)*c.r*.65,c.y+c.ry*(.32+.09*Math.sin(z+j)),c.z+Math.cos(t)*c.r*.65,c.r*.43,c.ry*.5,c.r*.43,j%2?color:[0x91b748,0,0xe2bf51,0,0xfbb948][tone],5);
     }
@@ -392,7 +404,7 @@ function createScene(canvas){
      if(quality!=='low')box(X+sign*.13,1.18,z+j,.21,.12,1.56,white);
     }
    }
-   if(quality==='high')for(let j=-4;j<=4;j++)box(X+sign*.04,h-.3,z+j,.14,.15,.12,ink);
+   if((quality==='high'||quality==='ultra'))for(let j=-4;j<=4;j++)box(X+sign*.04,h-.3,z+j,.14,.15,.12,ink);
   }
   box(x,top-.04,z,.18,.1,d,roof);
  }
@@ -521,7 +533,7 @@ function createScene(canvas){
    // Bend over the ledge and fan out at the plunge pool.
    const point=(u,t)=>[x+(u-.5)*w*(.78+.37*t),h*(1-t),
     z+r*.54*Math.exp(-t*12)-t*1.25+.28*Math.sin(u*19+x),u,t];
-   const n=quality==='low'?7:16;
+   const n=quality==='low'?7:quality==='ultra'?24:16;
    for(let i=0;i<n;i++)for(let j=0;j<16;j++){
     const u=i/n,v=(i+1)/n,t=j/16,k=(j+1)/16;
     strip(3,point(u,t),point(v,t),point(v,k),point(u,k));
@@ -541,7 +553,7 @@ function createScene(canvas){
  function jadeValley(){
   valleyWater();
   const {peaks,pagodas,canes}=RCGame.valley;
-  const low=quality==='low',high=quality==='high';
+  const low=quality==='low',high=(quality==='high'||quality==='ultra');
   // Submit the central rock walls before distant scenery for early depth rejection.
   for(const p of [...peaks].sort((a,b)=>a.x*a.x+a.z*a.z-b.x*b.x-b.z*b.z)){
    const {x,z,rings,h}=p,n=Math.hypot(x,z)>180?8:low?12:20;
@@ -860,7 +872,7 @@ function createScene(canvas){
   }
   const shadowCount=data.length/6;
   transform=(x,y,z)=>[s.x,s.y,s.z].map((v,i)=>v+k*(x*axes.right[i]+y*axes.up[i]+z*axes.forward[i]));
-  const n=quality==='low'?6:quality==='high'?16:10;
+  const n=quality==='ultra'?24:quality==='low'?6:(quality==='high'||quality==='ultra')?16:10;
   // Local hinge lines, shared by both decks of the biplane.
   const {roll,pitch,yaw}=s.surfaces;
   const lower=([x,y,z])=>[x,y-.045,z];
@@ -1000,7 +1012,7 @@ function createScene(canvas){
   gl.uniform1f(uniform('ticks'),s.elapsed);
   gl.uniform1f(uniform('drift'),s.wind);
   gl.uniform1f(uniform('indoor'),place==='small'?1:place==='hall'?2.5:0);
-  gl.uniform1f(uniform('detail'),quality==='low'?0:1);
+  gl.uniform1f(uniform('detail'),quality==='low'?0:quality==='ultra'?3:quality==='high'?2:1);
   gl.uniform1f(uniform('castEnabled'),shadows?1:0);
   gl.uniform1f(layer,1);
   draw(terrain,6);
@@ -1013,9 +1025,12 @@ function createScene(canvas){
    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
    // A contact core with a progressively broader penumbra above the ground.
    if(quality!=='low'){
-    gl.uniform1f(opacity,.115);
-    for(let i=0;i<8;i++){
-     gl.uniform2f(offset,width*Math.cos(i*Math.PI/4),width*Math.sin(i*Math.PI/4));
+    const taps=quality==='ultra'?16:8;
+    gl.uniform1f(opacity,taps===16?.06:.115);
+    for(let i=0;i<taps;i++){
+     const angle=taps===16?i*2.4:i*Math.PI/4;
+     const radius=taps===16?width*1.32*Math.sqrt((i+.5)/16):width;
+     gl.uniform2f(offset,radius*Math.cos(angle),radius*Math.sin(angle));
      draw(craft,shadow);
     }
    }
