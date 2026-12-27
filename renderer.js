@@ -156,6 +156,14 @@ function createScene(canvas){
    }
    #endif
    if(layer==0.&&tint.r<1.9){
+     if(jade>.5&&p.x< -8.&&tint.r>tint.g&&tint.g>tint.b&&abs(tint.r-tint.b)<.17&&dist<90.){
+       vec2 brick=vec2((p.x+p.z)*.95,p.y*2.4);
+       brick.x+=floor(brick.y)*.5;
+       vec2 edge=abs(fract(brick)-.5);
+       float seam=smoothstep(.44,.49,max(edge.x,edge.y));
+       float shade=texture2D(grain,(floor(brick)+.5)/256.).b;
+       c*=1.+(.22*(shade-.5)-.32*seam)*(1.-smoothstep(15.,65.,dist));
+     }
      if(jade>.5&&detail>.5&&tint.g>tint.r&&tint.b>tint.r&&p.y>1.&&dist<155.){
        vec2 uv=vec2(p.x+p.z*.71,p.y*.36);
        float strata=texture2D(grain,uv*.09).r;
@@ -295,6 +303,9 @@ function createScene(canvas){
   g.translate(size/2,size/2);g.scale(size/640,size/640);
   if(outdoors&&shadows){
    if(place==='china'){
+    for(const {start:a,end:b} of RCGame.valley.spans){
+     g.lineWidth=9;g.beginPath();g.moveTo(a.x,a.z);g.lineTo(b.x,b.z);g.stroke();
+    }
     for(const p of RCGame.valley.peaks){
      g.beginPath();g.lineWidth=p.r*1.4;g.lineCap='round';g.moveTo(p.x,p.z);g.lineTo(p.x-p.h*.28,p.z-p.h*.49);g.stroke();
     }
@@ -538,8 +549,67 @@ function createScene(canvas){
   }
   data=mist;sprayCount=upload(sprayBuffer,gl.STATIC_DRAW);data=solids;
  }
+ function greatWall(){
+  const {towers,spans}=RCGame.valley;
+  const stone=0x9e9381,cap=0xe0cb9f,brick=0x726761;
+  for(const {start:a,end:b,len,u,v,steps} of spans){
+   const pt=(s,w,h)=>[a.x+u*s*len+v*w,a.y+(b.y-a.y)*s+h,a.z+v*s*len-u*w];
+   for(const sign of [-1,1]){
+    const w=sign*2.3,k=sign*1.86;
+    for(let i=0;i<steps;i++){
+     const s=i/steps,t=(i+1)/steps,j=(i+.21)/steps,l=(i+.79)/steps;
+     const base=f=>[a.x+u*f*len+sign*v*9,0,a.z+v*f*len-sign*u*9];
+     face(i%4?0x62744a:0x6e8156,.84+.11*Math.cos(i),base(s),base(t),pt(t,w,-4),pt(s,w,-4));
+     face(stone,.84+.035*Math.sin(i),pt(s,w,-4),pt(t,w,-4),pt(t,w,.77),pt(s,w,.77));
+     face(brick,.84,pt(s,k,0),pt(t,k,0),pt(t,k,.77),pt(s,k,.77));
+     face(cap,1,pt(s,k,.77),pt(t,k,.77),pt(t,w,.77),pt(s,w,.77));
+     for(const x of [k,w])face(stone,.9,pt(j,x,.77),pt(l,x,.77),pt(l,x,1.55),pt(j,x,1.55));
+     for(const f of [j,l])face(brick,1,pt(f,w,.77),pt(f,k,.77),pt(f,k,1.55),pt(f,w,1.55));
+     face(cap,1,pt(j,k,1.55),pt(l,k,1.55),pt(l,w,1.55),pt(j,w,1.55));
+     if(sign>0)face(i%2?0xc2a87b:0xb69c76,1,pt(s,-k,0),pt(s,k,0),pt(t,k,0),pt(t,-k,0));
+    }
+    for(const h of [-3.7,-.32,.54])face(h<0?brick:cap,1,
+     pt(0,w*1.016,h),pt(1,w*1.016,h),pt(1,w*1.016,h+.14),pt(0,w*1.016,h+.14));
+   }
+  }
+  for(const {x,z,y} of towers){
+   box(x,0,z,7.7,y+5,7.7,stone);
+   // Recessed-looking closed gates are painted on solid guard towers.
+   for(const side of [-1,1]){
+    const gate=z+side*3.92;
+    box(x,y-.94,gate,2.42,2.62,.08,0x442b22);
+    for(let i=0;i<12;i++){
+     const arch=(j,r)=>[x+r*Math.cos(j*Math.PI/12),y+1.66+r*Math.sin(j*Math.PI/12),gate+side*.06];
+     face(0x442b22,1,arch(i,0),arch(i,1.21),arch(i+1,1.21));
+     face(i%2?cap:stone,1,arch(i,1.21),arch(i,1.47),arch(i+1,1.47),arch(i+1,1.21));
+    }
+    for(const j of [-1,1])box(x+j*1.34,y-.6,gate,.25,2.28,.15,cap);
+    for(const j of [-.82,-.41,0,.41,.82])box(x+j,y-.6,gate+side*.09,.045,2.22,.05,0x956447);
+   }
+   for(const h of [y-4,y+.05,y+4.65])box(x,h,z,7.96,.28,7.96,brick);
+   box(x,y+4.96,z,8,.2,8,cap);
+   for(const s of [-1,1]){
+    box(x+s*3.7,y+5.16,z,.6,.44,8,stone);
+    box(x,y+5.16,z+s*3.7,8,.44,.6,stone);
+    for(const j of [-2.7,-.9,.9,2.7]){
+     box(x+s*3.7,y+5.6,z+j,.6,.9,1.04,stone);
+     box(x+j,y+5.6,z+s*3.7,1.04,.9,.6,stone);
+    }
+    for(const j of [-2.2,2.2]){
+     box(x+s*3.86,y+2.13,z+j,.065,1.52,.78,ink);
+     box(x+j,y+2.13,z+s*3.86,.78,1.52,.065,ink);
+     box(x+j,y+3.65,z+s*3.9,1.1,.17,.15,cap);
+     box(x+s*3.9,y+3.65,z+j,.15,.17,1.1,cap);
+    }
+    for(const j of [-2.7,2.7]){
+     box(x+s*3.93,y-2.6,z+j,.055,3,.95,0xad2e1d);
+     box(x+s*3.97,y-2.37,z+j,.04,.16,.96,0xffc64c);
+    }
+   }
+  }
+ }
  function jadeValley(){
-  valleyWater();
+  valleyWater();greatWall();
   const {peaks,pagodas,canes}=RCGame.valley;
   const low=quality==='low',high=quality==='high';
   // Submit the central rock walls before distant scenery for early depth rejection.

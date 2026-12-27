@@ -48,6 +48,24 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
    assert.deepEqual(errors,[]);
    console.log('PASS: release list, pause, hotkeys, Escape, focus, mobile scroll and sticks');return;
   }
+  if(process.argv.includes('--wall-only')){
+   await ev(`$('place').value='china';$('weather').value='clear';$('wind').value='0';
+    $('place').dispatchEvent(new Event('change'));$('overlay').hidden=true;
+    Object.assign(sim,{x:-10,y:21,z:-85,heading:-.39,pitch:-.04,bank:0,ground:false})`);
+   for(const level of ['low','medium','high']){
+    await ev(`$('quality').value='${level}';$('quality').dispatchEvent(new Event('change'))`);
+    await ev('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))');
+    const clip=await ev("(()=>{const {x,y,width,height}=canvas.getBoundingClientRect();return {x,y,width,height,scale:.93}})()");
+    const shot=await cdp('Page.captureScreenshot',{format:'jpeg',quality:93,clip});
+    assert.ok(shot.data.length>12000);
+    if(level==='high'&&process.argv.includes('--save-wall'))fs.writeFileSync('comparisons/great-wall.jpg',Buffer.from(shot.data,'base64'));
+    assert.ok(await ev(`G.valley.towers.every(t=>{
+      const s=Object.assign(G.initial('china'),{x:t.x,y:t.y+2,z:t.z,ground:false});
+      return G.step(s,{},0).crashed;
+    })&&canvas.getContext('webgl').getError()===0`));
+   }
+   assert.deepEqual(errors,[]);console.log('PASS: Great Wall views and tower collisions');return;
+  }
   if(process.argv.includes('--china-only')){
    await ev("$('place').focus()");
    await cdp('Input.dispatchKeyEvent',{type:'char',text:'д',key:'д'});

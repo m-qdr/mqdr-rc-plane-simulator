@@ -94,14 +94,42 @@
     const tiers=Array.from({length:count},(_,i)=>({y:1+i*4,r:5.2-i*.51}));
     pagodas.push({x,z,tiers,h:count*4+3});
   }
+  // Fictional western ridge. Each span uses local along/across coordinates.
+  const towers=[[-30,-125,18],[-20,-91,10],[-17,-56,14],[-35,-37,22],
+    [-35,4,30],[-43,34,18],[-26,63,12],[-21,79,20],[-14,99,34],
+    [-25,132,23],[-38,159,16]].map(([x,z,y])=>({x,z,y}));
+  const spans=towers.slice(1).map((end,i)=>{
+    const start=towers[i],dx=end.x-start.x,dz=end.z-start.z,len=Math.hypot(dx,dz);
+    return {start,end,len,u:dx/len,v:dz/len,steps:Math.round(len/1.65)};
+  });
+  function wallHit(x,y,z,r){
+    for(const t of towers){
+      const dx=Math.abs(x-t.x),dz=Math.abs(z-t.z),d=Math.max(dx,dz);
+      if(d>4+r||y>t.y+6.5+r)continue;
+      if(y<=t.y+5.6+r)return true;
+      if(d>=3.4-r&&Math.abs(Math.min(dx,dz)%1.8-.9)<.52+r)return true;
+    }
+    for(const {start:a,end:b,u,v,len,steps} of spans){
+      const dx=x-a.x,dz=z-a.z,q=dx*u+dz*v;
+      if(q<0||q>len)continue;
+      const d=Math.abs(dx*v-dz*u),s=q/len,h=a.y+(b.y-a.y)*s;
+      if(d>9+r||y>h+1.55+r)continue;
+      if(y<=h-4+r&&d<=2.3+r+6.7*clamp(1-y/(h-4),0,1))return true;
+      if(d<=2.3+r&&(y<=h+r||d>=1.86-r&&(y<=h+.77+r||
+        Math.abs((s*steps)%1-.5)<.29+r*steps/len)))return true;
+    }
+    return false;
+  }
   for(const side of [-1,1])for(let i=0;i<42;i++){
     const z=-108+i*5.6,x=side*(15+9*(1+Math.sin(i*2.7+side)));
     if(peaks.some(p=>Math.hypot(x-p.x,z-p.z)<p.r+3)||pagodas.some(p=>Math.hypot(x-p.x,z-p.z)<8))continue;
+    if(wallHit(x,0,z,2.5))continue;
     const [l,r]=river(z);
     if(x>l-3&&x<r+3)continue;
     for(let j=0;j<4;j++)canes.push({x:x+1.4*Math.sin(j*4),z:z+1.5*Math.cos(j*4),h:5+2*Math.sin(i+j*3)+j});
   }
   function valleyHit(x,y,z,r){
+    if(wallHit(x,y,z,r))return true;
     for(const p of peaks){
       if(y>p.h+r||Math.abs(x-p.x)>p.r+r||Math.abs(z-p.z)>p.r+r)continue;
       const t=Math.max(0,y-r);
@@ -141,7 +169,7 @@
     const i=Math.floor(z),u=z-i,[a,b]=river(i),[c,d]=river(i+1);
     return x>a+u*(c-a)&&x<b+u*(d-b);
   }
-  const valley={peaks,pagodas,canes,falls,river,waterAt,hit:valleyHit};
+  const valley={towers,spans,wallHit,peaks,pagodas,canes,falls,river,waterAt,hit:valleyHit};
   function outsideHit(s){
     const city=s.place==='city',r=models[s.model].span/2;
     if(s.place==='china')return valleyHit(s.x,s.y,s.z,r)||(s.ground&&waterAt(s.x,s.z));
