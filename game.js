@@ -7,7 +7,7 @@
   const models={
     breeze:{span:.8,half:2.75,stall:6, thrust:6, agility:1},
     dart:{span:1.2,half:1.95,stall:8, thrust:9, agility:1.55},
-    moth:{span:.4,half:2.45,stall:3.3, thrust:3, agility:.85}
+    moth:{span:.4,half:2.45,stall:3.3, thrust:4.4, agility:.85, drag:.023, climb:5.5, trim:.45}
   };
   const scale=model=>models[model].span/(2*models[model].half);
   const clearance=model=>.85*scale(model);
@@ -46,10 +46,12 @@
   }
   function tumble(s,dt){
     const floor=clearance(s.model);
+    const airborne=s.y>floor;
     s.timeDown+=dt;
     s.vy-=12*dt;
     s.y+=s.vy*dt;
     if(s.y<=floor){
+      if(airborne&&s.vy<-.9)s.floorHit=-s.vy;
       s.y=floor;
       s.vy=s.vy< -1?-s.vy*.28:0;
     }
@@ -72,6 +74,7 @@
     return s;
   }
   function step(s,c,dt){
+    s.floorHit=0;
     if(s.finished)return s;
     dt=clamp(finite(dt),0,.05);
     if(s.crashed)return tumble(s,dt);
@@ -98,8 +101,8 @@
     s.pitch=wrap(s.pitch+s.pitchRate*dt);
     if(s.ground)s.pitch=clamp(s.pitch,0,.24);
     const upright=Math.cos(s.bank)*Math.cos(s.pitch);
-    const drag=.009*s.speed*s.speed+.32+(s.ground?.55:Math.abs(Math.sin(s.bank))*.55);
-    s.speed=clamp(s.speed+dt*(m.thrust*s.throttle*power-drag-(s.ground?0:7*Math.sin(s.pitch))),0,45);
+    const drag=(m.drag??.009)*s.speed*s.speed+.32+(s.ground?.55:Math.abs(Math.sin(s.bank))*.55);
+    s.speed=clamp(s.speed+dt*(m.thrust*s.throttle*power-drag-(s.ground?0:(m.climb??7)*Math.sin(s.pitch))),0,45);
     follow('turn',stick('yaw')*.85*authority+9.81*Math.sin(s.bank)/Math.max(.5,Math.abs(Math.cos(s.bank)))/Math.max(m.stall,s.speed),5);
     s.heading+=s.turn*dt;
     const travel=s.speed*Math.cos(s.pitch)*dt;
@@ -109,10 +112,13 @@
     if(!s.ground){
       const lift=(s.speed/m.stall)**2;
       s.stall=lift<1;
-      const sink=.45+4*Math.max(0,1-lift)+3*(1-upright);
+      // The lightweight biplane is trimmed for level powered cruise.
+      const trim=(m.trim??0)*Math.min(1,s.throttle*power/.55)*Math.min(1,lift);
+      const sink=.45-trim+4*Math.max(0,1-lift)+3*(1-upright);
       follow('vy',s.speed*Math.sin(s.pitch)*Math.min(1,lift)-sink,3);
       s.y+=s.vy*dt;
       if(s.y<=clearance(s.model)&&s.vy<=0){
+        s.floorHit=-s.vy;
         s.y=clearance(s.model);
         if(s.vy < -2.6||Math.abs(s.bank)>.45||s.pitch<-.3||s.pitch>.48)impact(s,false);
         else Object.assign(s,{ground:true,vy:0,pitch:0,bank:0,rollRate:0,stall:false});
@@ -121,6 +127,7 @@
     if(!s.crashed&&(collision(s)||Math.hypot(s.x,s.z)>1500||s.y>350))impact(s,true);
     return s;
   }
-  const game={clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,smallHall};
+  const observerEye=place=>place==='small'?smallHall.eye:place==='hall'?[35.4,1.67,-58.35]:[12,1.75,-65];
+  const game={observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,smallHall};
   if(typeof module==='object')module.exports=game;else root.RCGame=game;
 })(globalThis);

@@ -323,7 +323,7 @@ function createScene(canvas){
   }
   const zoom=1.55;
   if(view==='los'){
-   eye.splice(0,3,...(place==='small'?RCGame.smallHall.eye:place==='hall'?[35.4,1.67,-58.35]:[12,1.75,-65]));
+   eye.splice(0,3,...RCGame.observerEye(place));
    const dx=s.x-eye[0],dy=s.y-eye[1],dz=s.z-eye[2];
    const yaw=Math.atan2(dx,dz),pitch=Math.atan2(dy,Math.hypot(dx,dz));
    if(tracker?.target!==s)tracker={target:s,yaw,pitch};

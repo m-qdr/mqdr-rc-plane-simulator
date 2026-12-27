@@ -94,5 +94,5 @@ function draw(dt){
  previous=signature;
  if(running)$('game-state').textContent=sim.crashed?'Падение':!sim.battery?'АКБ разряжена':sim.ground?'На земле':sim.stall?'Малая скорость':'В полёте';
 }
-function frame(t){let dt=last?Math.min(.05,(t-last)/1000):0;last=t;pollDevices();let c=getControls(dt);if(running){const falling=sim.crashed;G.step(sim,c,dt);effects.update(sim,!falling&&sim.crashed);if(sim.finished)pause('Полёт окончен')}monitor(c);draw(dt);requestAnimationFrame(frame)}
+function frame(t){let dt=last?Math.min(.05,(t-last)/1000):0;last=t;pollDevices();let c=getControls(dt);if(running){const falling=sim.crashed;G.step(sim,c,dt);effects.update(sim,!falling&&sim.crashed,view);if(sim.finished)pause('Полёт окончен')}monitor(c);draw(dt);requestAnimationFrame(frame)}
 requestAnimationFrame(frame);

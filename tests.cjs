@@ -129,3 +129,29 @@ const indoor=g.initial('small','moth');
 fly(indoor,{throttle:1,pitch:.5},210);
 assert.ok(!indoor.ground&&indoor.y>g.clearance('moth'));
 console.log('PASS: both halls, start, corner, wing clearance, ceiling and indoor takeoff');
+
+for(const throttle of [.7,1]){
+ const mint=g.initial('field','moth');
+ for(let i=1;i<=245;i++)g.step(mint,{throttle:Math.min(throttle,i/110),pitch:1},1/60);
+ assert.ok(!mint.ground&&!mint.stall&&mint.y>1);
+ fly(mint,{throttle},180);
+ const cruise=mint.y;
+ fly(mint,{throttle},210);
+ assert.ok(Math.abs(mint.y-cruise)<.05&&!mint.stall);
+ const speed=mint.speed;
+ fly(mint,{throttle:0},90);
+ assert.ok(mint.speed<speed&&mint.y<cruise);
+}
+const wall=Object.assign(g.initial('small','moth'),{ground:false,y:4,z:13.8,speed:8});
+g.step(wall,{},.04);
+assert.ok(wall.crashed&&!wall.floorHit);
+let hits=0;
+for(let i=0;i<360;i++){
+ g.step(wall,{},1/60);
+ if(wall.floorHit){
+  hits++;
+  assert.equal(wall.y,g.clearance('moth'));
+ }
+}
+assert.ok(wall.finished&&hits>=1&&hits<=3&&!wall.floorHit);
+console.log('PASS: Moth throttle ramp, powered cruise, coast and discrete floor contacts');

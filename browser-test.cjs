@@ -61,13 +61,84 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   assert.deepEqual(await pitchKeys(),[-1,1]);
   assert.equal(await ev("localStorage.getItem('rcfield-keyboard-invert')"),'true');
   console.log('PASS Chrome: keyboard pitch mapping in both directions');
+  // Render the same engine graph at full output gain, independent of the
+  // machine's speakers or system volume. Measure settled 250 ms windows.
+  const pitches=[];
+  for(const model of ['moth','breeze','dart']){
+    const stats=await ev(`(async()=>{
+      const rate=48000,block=rate*.65;
+      const stages=[[0,0],[.16,6],[.5,14],[1,30],[1,30,'fpv'],[1,30,'los',2],[1,30,'los',85],[1,30,'los',2],[0,30],[1,30],[0,12,'chase',0,true],[0,0]];
+      const ctx=new OfflineAudioContext(1,stages.length*block,rate);
+      const engine=createEngine(ctx,ctx.destination);
+      stages.forEach(([throttle,speed,view='chase',distance=0,impact=false],i)=>{
+        engine.update({model:'${model}',place:'field',x:12,y:1.75,z:-65+distance,throttle,speed,crashed:impact},impact,view,i*block/rate);
+      });
+      const pcm=(await ctx.startRendering()).getChannelData(0);
+      let peak=0;
+      for(const x of pcm)peak=Math.max(peak,Math.abs(x));
+      const rms=stages.map((_,i)=>{
+        let energy=0;
+        for(let j=(i+1)*block-12000;j<(i+1)*block;j++)energy+=pcm[j]**2;
+        return Math.sqrt(energy/12000);
+      });
+      // Find the dominant blade frequency, plus energy at its first overtone.
+      function power(f){
+        let a=0,b=0;
+        for(let j=0;j<12000;j++){
+          const v=pcm[4*block-12000+j],p=2*Math.PI*j*f/rate;
+          a+=v*Math.sin(p);b+=v*Math.cos(p);
+        }
+        return Math.hypot(a,b)/12000;
+      }
+      let pitch=0,best=0;
+      for(let f=100;f<=400;f+=2){
+        const p=power(f);
+        if(p>best){pitch=f;best=p}
+      }
+      return {peak,rms,pitch,harmonic:power(2*pitch)/best};
+    })()`);
+    const {peak,rms:r,pitch,harmonic}=stats;
+    console.log(model,'peak',peak.toFixed(3),'RMS',r.map(n=>n.toFixed(4)).join(' '),'blade Hz',pitch,'overtone',harmonic.toFixed(2));
+    assert.ok(peak<.98&&r[0]===0&&r[1]>.001&&r[1]<r[2]&&r[2]<r[3]);
+    assert.ok(harmonic>.12&&Math.abs(r[4]/r[3]-1)<.12);
+    assert.ok(r[5]>r[6]*4&&r[7]>r[6]*4);
+    assert.ok(r[8]<.001&&r[11]<.00001);
+    pitches.push(pitch);
+  }
+  assert.equal(new Set(pitches).size,3);
+  const knocks=await ev(`(async()=>{
+    const c=new OfflineAudioContext(1,48000,48000),engine=createEngine(c,c.destination);
+    const m=G.initial('field','moth');
+    for(const [t,floorHit] of [[0,1],[.3,7],[.6,0]])engine.update({...m,floorHit},false,'chase',t);
+    const pcm=(await c.startRendering()).getChannelData(0);
+    return [0,.3,.6].map(t=>pcm.slice(t*48000,t*48000+12000).reduce((p,v)=>Math.max(p,Math.abs(v)),0));
+  })()`);
+  assert.ok(knocks[0]>0&&knocks[1]>knocks[0]*2&&knocks[1]<1&&knocks[2]===0);
+  console.log('PASS Chrome: soft/hard floor knocks then silence',knocks);
+  const mint=await ev(`(()=>{
+    $('place').value='field';$('model').value='moth';$('model').dispatchEvent(new Event('change'));
+    $('start').click();
+    const press=(code,down)=>window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code}));
+    const advance=n=>{for(let i=0;i<n;i++)G.step(sim,getControls(1/60),1/60);render(sim,'chase')};
+    press('KeyW',true);press('ArrowDown',true); // keyboard inversion is enabled
+    advance(240);
+    const takeoff=sim.y;
+    press('KeyW',false);press('ArrowDown',false);
+    advance(180);const cruise=sim.y;
+    advance(240);const held=sim.y,fast=sim.speed;
+    press('KeyS',true);advance(150);press('KeyS',false);
+    const out={takeoff,cruise,held,fast,slow:sim.speed,flying:!sim.crashed&&!sim.ground};
+    $('reset').click();
+    return out;
+  })()`);
+  console.log('Chrome Moth keyboard flight',mint);
+  assert.ok(mint.takeoff>1&&mint.flying&&Math.abs(mint.held-mint.cruise)<.05&&mint.slow<mint.fast);
   const frames=new Set();
   for(const [place,model] of [['hall','moth'],['small','moth'],['city','dart'],['field','breeze']]){
     await ev(`$('place').value="${place}";$('model').value="${model}";$('place').dispatchEvent(new Event('change'))`);
     assert.equal(await ev('sim.place+"/"+sim.model'),place+'/'+model);
     await ev("$('start').click()");
     await wait(350);
-    assert.equal(await ev('effects.voice.type'),{moth:'triangle',dart:'sawtooth',breeze:'sine'}[model]);
     const pixels=await ev(`(()=>{
       render(sim,view);
       const gl=canvas.getContext('webgl'),bytes=new Uint8Array(4),samples=[];
@@ -235,7 +306,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
     $('start').click();Object.assign(sim,{battery:9,ground:false,y:.13,vy:-5,speed:9});
     for(let i=0;i<12;i++){
       await new Promise(requestAnimationFrame);
-      if(effects.impact.gain.value>0)return effects.impact.gain.value;
+      if(effects.floor.gain.value>0)return effects.floor.gain.value;
     }
     return 0;
   })()`);
