@@ -17,6 +17,37 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   assert.equal(await ev('isSecureContext'),true);
   // Isolate from any real HID device the host exposes on first activation.
   await ev("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});pollDevices();$('controller').value='';$('controller').dispatchEvent(new Event('change'))");
+  if(process.argv.includes('--wind-only')){
+   const check=await ev(`(()=>{
+    const select=(id,v)=>{$(id).value=v;$(id).dispatchEvent(new Event('change'))};
+    select('place','field');select('weather','clear');select('wind','2');
+    $('wind-gusts').checked=true;$('wind-gusts').dispatchEvent(new Event('change'));
+    select('quality','high');$('overlay').hidden=true;
+    G.configureWind(sim,2,true,8347);
+    for(let i=0;i<600&&!G.windInfo(sim).gusting;i++)G.step(sim,{},.05);
+    renderWindHUD();const w=G.windInfo(sim),gust=!$('wind-gust-now').hidden&&w.speed>3.8;
+    const visible=!$('wind-hud').hidden&&!$('wind-gust-option').hidden;
+    const W=G.windsock;Object.assign(sim,{x:W.x-5,y:2.5,z:W.z-6,heading:Math.atan2(5,6),pitch:0,bank:0,ground:false});
+    const gl=canvas.getContext('webgl');render(sim,'fpv',0);
+    const a=canvas.toDataURL();sim.windState.dir+=Math.PI;render(sim,'fpv',0);const b=canvas.toDataURL();
+    renderWindHUD();const different=a!==b;
+    const speed=$('wind-speed').textContent,arrow=$('wind-arrow').style.transform;
+    const saved=JSON.parse(localStorage.getItem(settingsKey)).windGusts;
+    return {visible,gust,different,speed,arrow,saved,error:gl.getError()};
+   })()`);
+   assert.ok(check.visible&&check.gust&&check.different&&check.saved&&check.error===0,JSON.stringify(check));
+   assert.ok(check.arrow.includes('rotate')&&parseFloat(check.speed.replace(',','.'))>=3.9);
+   if(process.argv.includes('--save-wind')){const shot=await cdp('Page.captureScreenshot',{format:'jpeg',quality:92});fs.writeFileSync('comparisons/wind-hud.jpg',Buffer.from(shot.data,'base64'))}
+   await ev("$('wind').value='1';$('wind').dispatchEvent(new Event('change'))");assert.ok(await ev("$('wind-gust-option').hidden&&$('wind-gusts').disabled&&!sim.windGusts"));
+   await ev("$('wind').value='2';$('wind').dispatchEvent(new Event('change'))");assert.ok(await ev("sim.windGusts&&!$('wind-gust-option').hidden"));
+   await ev("$('place').value='hall';$('place').dispatchEvent(new Event('change'))");assert.ok(await ev("$('wind-hud').hidden&&!G.windInfo(sim).speed&&$('outside').hidden"));
+   await ev("$('place').value='field';$('place').dispatchEvent(new Event('change'))");
+   await cdp('Emulation.setDeviceMetricsOverride',{width:360,height:620,deviceScaleFactor:1,mobile:true});
+   assert.ok(await ev("$('wind-hud').checkVisibility()&&$('wind-hud').getBoundingClientRect().right<=360&&document.documentElement.scrollWidth<=360"));
+   await cdp('Page.reload');await wait(800);
+   assert.ok(await ev("$('wind-gusts').checked&&sim.windGusts&&sim.wind===2&&!$('wind-hud').hidden"));
+   assert.deepEqual(errors,[]);console.log('PASS: wind HUD, gusts, animated windsock, option gating, indoors, reload and mobile layout');return;
+  }
   if(process.argv.includes('--platform-only')){
    const check=await ev(`(()=>{
     $('quality').value='high';$('quality').dispatchEvent(new Event('change'));
@@ -455,9 +486,15 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
 
   assert.equal(await ev(`(()=>{
     const gl=document.querySelector('canvas').getContext('webgl'),upload=gl.bufferData;
-    let mesh;
+    let mesh,aircraftBuffer;
     gl.bufferData=function(target,data,usage){
-      if(usage===gl.DYNAMIC_DRAW)mesh=data.slice();
+      // Field also uploads a small animated windsock. Inspect only the
+      // aircraft buffer, which is submitted first in the scene render.
+      if(usage===gl.DYNAMIC_DRAW){
+        const buffer=gl.getParameter(gl.ARRAY_BUFFER_BINDING);
+        if(!aircraftBuffer)aircraftBuffer=buffer;
+        if(buffer===aircraftBuffer)mesh=data.slice();
+      }
       return upload.call(this,target,data,usage);
     };
     try{

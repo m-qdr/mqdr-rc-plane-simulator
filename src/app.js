@@ -37,6 +37,7 @@ function loadSettings(){
   if(typeof a?.invert==='boolean')axes[name].invert=a.invert;
  }
  $('shadows').checked=data.shadows!==false;
+ $('wind-gusts').checked=data.windGusts===true;
  invertKeys.checked=data.invert===true;
  $('touch-invert').checked=data.touchInvert===true;
  $('touch-mode').checked=typeof data.touch==='boolean'?data.touch:!data.device&&matchMedia('(pointer:coarse)').matches;
@@ -115,7 +116,7 @@ touch.onchange=()=>{
 let padUnavailable=false,preferredId=touch.checked?null:preferences.device,activeId=null;
 function save(){
  // Persist only explicit preferences. Flight state and Gamepad indices are transient.
- const data={touchInvert:invertTouch.checked,touch:touch.checked,weather:$('weather').value,wind:$('wind').value,quality:$('quality').value,shadows:$('shadows').checked,place:$('place').value,model:$('model').value,mode:$('mode').value,view,
+ const data={touchInvert:invertTouch.checked,touch:touch.checked,weather:$('weather').value,wind:$('wind').value,windGusts:$('wind-gusts').checked,quality:$('quality').value,shadows:$('shadows').checked,place:$('place').value,model:$('model').value,mode:$('mode').value,view,
   axes:input,invert:invertKeys.checked,device:preferredId,level:Number($('volume').value),
   muted:$('mute').getAttribute('aria-pressed')==='true'};
  try{localStorage.setItem(settingsKey,JSON.stringify(data))}catch{unavailable()}
@@ -207,9 +208,13 @@ function atmosphere(){
  const outside=G.outdoors(sim.place);
  $('outside').hidden=!outside;
  sim.weather=outside?$('weather').value:'clear';
- sim.wind=outside?Number($('wind').value):0;
+ const level=outside?Number($('wind').value):0,strong=Math.abs(level)===2,gusts=strong&&$('wind-gusts').checked;
+ $('wind-gust-option').hidden=!strong;$('wind-gusts').disabled=!strong;
+ $('wind-hud').hidden=!outside;
+ if(!sim.windState||sim.wind!==level||sim.windGusts!==gusts)G.configureWind(sim,level,gusts,Math.floor(Math.random()*0x100000000));
+ renderWindHUD();
 }
-$('weather').onchange=$('wind').onchange=()=>{
+$('weather').onchange=$('wind').onchange=$('wind-gusts').onchange=()=>{
  atmosphere();save();
  if(running)canvas.focus({preventScroll:true});
 };
@@ -246,7 +251,19 @@ function getControls(dt){const p=pads().find(i=>i.index===padIndex&&i.id===activ
  if(running)keyboardThrottle=G.clamp(keyboardThrottle+(pressed('KeyW')-pressed('KeyS'))*dt*.55,0,1);
  return {roll:pressed('ArrowRight')-pressed('ArrowLeft'),pitch:(pressed('ArrowUp')-pressed('ArrowDown'))*(invertKeys.checked?-1:1),yaw:pressed('KeyD')-pressed('KeyA'),throttle:keyboardThrottle};
 }
+function renderWindHUD(){
+ const w=G.windInfo(sim),deg=(w.dir*180/Math.PI%360+360)%360;
+ const direction=['С','СВ','В','ЮВ','Ю','ЮЗ','З','СЗ'][Math.round(deg/45)%8];
+ const speed=w.speed.toFixed(1).replace('.',',');
+ const shown=w.speed>0?direction+' · '+String(Math.round(deg)%360).padStart(3,'0')+'°':'Штиль';
+ const arrow=$('wind-arrow');arrow.textContent=w.speed>0?'↑':'–';
+ arrow.style.transform='rotate('+(w.speed>0?(w.dir-sim.heading)*180/Math.PI:0)+'deg)';
+ $('wind-speed').textContent=speed;$('wind-direction').textContent=shown;
+ $('wind-gust-now').hidden=!w.gusting;
+ $('wind-hud').setAttribute('aria-label','Ветер '+speed+' м/с, '+shown+(w.gusting?', порыв':''));
+}
 function monitor(c){
+ renderWindHUD();
  $('pitch-angle').textContent=Math.round(sim.pitch*180/Math.PI)+'°';
  $('battery').textContent=Math.ceil(sim.battery);
  $('battery').classList.toggle('low',sim.battery<=15);
@@ -339,7 +356,7 @@ $('place').onchange=$('model').onchange=()=>{setup();save()};
 $('clear-settings').onclick=()=>{
  pause();
  for(const id of ['place','model','mode','quality','weather','wind'])$(id).selectedIndex=0;
- $('shadows').checked=true;resize();previous='';
+ $('shadows').checked=true;$('wind-gusts').checked=false;resize();previous='';
  view='chase';padIndex=activeId=preferredId=null;deviceSignature=null;
  touch.checked=false;invertTouch.checked=false;invertKeys.checked=false;input=G.defaults();effects.reset();
  buildAxes();pollDevices();setup();
@@ -356,7 +373,7 @@ $('quality').onchange=$('shadows').onchange=()=>{
  if(running)canvas.focus({preventScroll:true});
 };
 function draw(dt){
- const signature=[W,H,dpr,sim.place,sim.model,sim.x,sim.y,sim.z,sim.pitch,sim.bank,sim.heading,sim.spin,sim.custom?.paint,sim.weather,sim.wind,sim.elapsed,view].join('/');
+ const signature=[W,H,dpr,sim.place,sim.model,sim.x,sim.y,sim.z,sim.pitch,sim.bank,sim.heading,sim.spin,sim.custom?.paint,sim.weather,sim.wind,sim.windState?.dir,sim.windState?.speed,sim.elapsed,view].join('/');
  if(previous!==signature||running)render(sim,view,dt);
  previous=signature;
  if(running)$('game-state').textContent=sim.crashed?'Падение':!sim.battery?'АКБ разряжена':sim.ground?'На земле':sim.stall?'Малая скорость':'В полёте';

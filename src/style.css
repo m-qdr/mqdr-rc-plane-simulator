@@ -89,3 +89,11 @@ body.expanded{overflow:hidden}
 #release-list li+li{margin-top:7px}
 #release-list li::marker{color:var(--muted)}
 body:has(#releases[open]){overflow:hidden}
+
+/* Wind telemetry: a compass arrow relative to the aircraft and measured world vector. */
+.wind-hud{position:absolute;top:76px;right:15px;display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid #d1e6ec48;border-radius:10px;background:linear-gradient(120deg,#10242df5,#10242dd9);box-shadow:0 3px 14px #09192428;color:#f6fbf8;pointer-events:none;min-width:132px}
+.wind-compass{width:37px;height:37px;border:1px solid #d1e6ec75;border-radius:50%;display:grid;place-items:center;flex:none;background:#0e2029}
+#wind-arrow{display:block;color:var(--accent);font:700 29px/1 ui-monospace,Menlo,monospace;transform-origin:center;}
+.wind-readout small{display:block;font:600 10px/1.5 system-ui;color:#c3d8dc;letter-spacing:.5px}.wind-readout b{font:700 22px/1.15 ui-monospace,Menlo,monospace;color:#f6fbf8;font-variant-numeric:tabular-nums}.wind-readout span{font-size:10px;color:#c3d8dc}#wind-gust-now{color:#ffd28a;font-weight:750;letter-spacing:1px}
+#wind-gust-option{margin-top:8px}#wind-gusts{accent-color:var(--accent)}#wind-hint{margin:6px 0 0}
+@media(max-width:550px){.wind-hud{top:76px;right:12px;padding:5px 8px;min-width:112px;gap:6px}.wind-compass{width:30px;height:30px}#wind-arrow{font-size:23px}.wind-readout b{font-size:18px}#sticks:not([hidden])~.wind-hud{top:122px}}

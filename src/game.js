@@ -191,6 +191,7 @@
   function outsideHit(s){
     const city=s.place==='city',r=models[s.model].span/2;
     if(s.place==='china')return valleyHit(s.x,s.y,s.z,r)||(platformAt(s.x,s.z)&&s.y<floorY(s)-1e-6);
+    if(s.place==='field'&&s.y<windsock.height+r&&Math.hypot(s.x-windsock.x,s.z-windsock.z)<windsock.radius+r)return true;
     const near=(b,w=b.w,d=b.d)=>Math.abs(s.x-b.x)<w/2+r&&Math.abs(s.z-b.z)<d/2+r;
     if(s.y<.55+r&&lights.some(b=>near(b)))return true;
     if(city&&buildings.some(b=>near(b)&&(s.y<b.h+r||s.y<b.h+2+r&&near(b,b.w*.6,b.d*.6))))return true;
@@ -209,9 +210,55 @@
     return false;
   }
   const outdoors=place=>place==='field'||place==='city'||place==='china';
+  // Wind is a horizontal world-space vector; +Z is the north of the map.
+  // The signed choice is retained for existing saved preferences and sets
+  // the initial direction, while the actual heading walks continuously.
+  const windsock={x:12.8,z:-60,height:3.3,radius:.075,length:1.55};
+  const angleDelta=(from,to)=>Math.atan2(Math.sin(to-from),Math.cos(to-from));
+  function windRandom(w){w.seed=(Math.imul(w.seed,1664525)+1013904223)>>>0;return w.seed/4294967296}
+  const baseWind=level=>Math.abs(level)===2?3.8:Math.abs(level)===1?1.5:0;
+  function configureWind(s,level,gusts=false,seed=0x5ca1ab1e){
+    const choice=[-2,-1,0,1,2].includes(level)&&outdoors(s.place)?level:0;
+    const dir=choice<0?-Math.PI/2:Math.PI/2,base=baseWind(choice);
+    s.wind=choice;s.windGusts=Math.abs(choice)===2&&!!gusts;
+    s.windState={level:choice,gusts:s.windGusts,seed:seed>>>0,dir,target:dir,change:3.5,gustWait:3.5,gustTime:0,gustDuration:0,gustPower:0,speed:base,gusting:false};
+    const w=s.windState;w.change=3+windRandom(w)*4;w.gustWait=3.5+windRandom(w)*3;
+    return w;
+  }
+  function windInfo(s){
+    if(!outdoors(s.place)||!s.wind)return {speed:0,dir:0,x:0,z:0,gusting:false};
+    const w=s.windState?.level===s.wind?s.windState:null,dir=w?.dir??(s.wind<0?-Math.PI/2:Math.PI/2),speed=w?.speed??baseWind(s.wind);
+    return {speed,dir,x:Math.sin(dir)*speed,z:Math.cos(dir)*speed,gusting:!!w?.gusting};
+  }
+  function updateWind(s,dt){
+    if(!outdoors(s.place)){if(s.wind||s.windState?.level)configureWind(s,0);return}
+    let w=s.windState;
+    if(!w||w.level!==s.wind||w.gusts!==!!s.windGusts)w=configureWind(s,s.wind,s.windGusts);
+    if(!w.level)return;
+    w.change-=dt;
+    if(w.change<=0){
+      // A random walk, not a snap or a repeating sinusoidal left/right flip.
+      w.target+=((windRandom(w)<.5?-1:1)*(.36+windRandom(w)*1.13));
+      w.change=4+windRandom(w)*5;
+    }
+    w.dir+=angleDelta(w.dir,w.target)*(1-Math.exp(-dt*.42));
+    let extra=0;
+    if(w.gusts){
+      if(w.gustDuration>0){
+        w.gustTime+=dt;
+        if(w.gustTime>=w.gustDuration){w.gustDuration=0;w.gustWait=4+windRandom(w)*6}
+        else extra=w.gustPower*Math.sin(Math.PI*w.gustTime/w.gustDuration)**2;
+      }else if((w.gustWait-=dt)<=0){
+        w.gustTime=0;w.gustDuration=1.6+windRandom(w)*2.1;w.gustPower=1.5+windRandom(w)*2.1;
+        w.target+=(windRandom(w)-.5)*.8;
+      }
+    }
+    w.gusting=extra>.15;
+    w.speed=baseWind(w.level)+extra;
+  }
   const initial=(place='field',model='breeze',mode='angle')=>({
     place,model,mode,x:0,y:clearance(model)+groundHeight(place,0,-85),battery:100,finished:false,z:place==='small'?smallHall.start:place==='hall'?gliderHall.start:-85,heading:0,bank:0,pitch:0,
-    weather:"clear",wind:0,elapsed:0,inWater:false,waterImpact:null,surfaces:{roll:0,pitch:0,yaw:0},speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,yawRate:0,turn:0,vy:0,spin:0,stall:false
+    weather:"clear",wind:0,windGusts:false,windState:null,elapsed:0,inWater:false,waterImpact:null,surfaces:{roll:0,pitch:0,yaw:0},speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,yawRate:0,turn:0,vy:0,spin:0,stall:false
   });
   function collision(s){
     if(s.place==='small'||s.place==='hall')return confineRoom(s);
@@ -343,6 +390,7 @@
     if(s.finished)return s;
     dt=clamp(finite(dt),0,.05);
     s.elapsed+=dt;
+    updateWind(s,dt);
     for(const axis of ['roll','pitch','yaw']){
       const target=s.crashed?0:clamp(finite(c[axis]),-1,1);
       s.surfaces[axis]+=(target-s.surfaces[axis])*(1-Math.exp(-18*dt));
@@ -387,7 +435,7 @@
     const travel=s.speed*Math.cos(s.pitch)*dt;
     s.x+=Math.sin(s.heading)*travel;
     if(!s.ground&&outdoors(s.place)&&s.wind){
-      s.x+=s.wind*(.76+.14*Math.sin(s.elapsed*1.7))*dt;
+      const wind=windInfo(s);s.x+=wind.x*dt;s.z+=wind.z*dt;
     }
     s.z+=Math.cos(s.heading)*travel;
     // Rolling off the raised deck leaves the aircraft unsupported: it must
@@ -425,6 +473,6 @@
     return s;
   }
   const observerEye=place=>place==='small'?smallHall.eye:place==='hall'?gliderHall.eye:[12,1.75,-65];
-  const game={valley,colors,ranges,validCopy,customize,outdoors,basis,trees,homes,hangars,lights,observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,groundHeight,floorY,smallHall,gliderHall};
+  const game={valley,colors,ranges,validCopy,customize,outdoors,basis,trees,homes,hangars,lights,observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,groundHeight,floorY,windsock,configureWind,windInfo,smallHall,gliderHall};
   if(typeof module==='object')module.exports=game;else root.RCGame=game;
 })(globalThis);

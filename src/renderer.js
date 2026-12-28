@@ -605,7 +605,7 @@ function createScene(canvas){
  }
  buildNoise();
  const layer=uniform('layer');
- const terrain=gl.createBuffer(),craft=gl.createBuffer();
+ const terrain=gl.createBuffer(),craft=gl.createBuffer(),sockBuffer=gl.createBuffer();
  let quality,shadows,skyEnd,groundCount;
  let data=[],place,count,transform=(x,y,z)=>[x,y,z];
  function upload(buffer,usage){
@@ -1299,6 +1299,12 @@ function createScene(canvas){
    }
   }
   for(const t of RCGame.trees[place])tree(t);
+  if(place==='field'){
+   const W=RCGame.windsock;
+   box(W.x,0,W.z,.33,.13,.33,0x59666c);
+   box(W.x,.13,W.z,W.radius*2,W.height-.13,W.radius*2,0xd4e1e2);
+   oval(W.x,W.height,W.z,.11,.11,.11,0x485c68,8);
+  }
   for(const {x,z,w,d,h} of RCGame.lights){
    box(x,0,z,w,h,d,0xff963c);box(x,h-.18,z,w+.02,.1,d+.02,white);
   }
@@ -1580,6 +1586,29 @@ function createScene(canvas){
   }
   const n=upload(splashBuffer,gl.DYNAMIC_DRAW);gl.uniform1f(uniform('splashFade'),fade);draw(splashBuffer,n);
  }
+ function windSock(s){
+  const W=RCGame.windsock,w=RCGame.windInfo(s),dir=w.dir,dx=Math.sin(dir),dz=Math.cos(dir);
+  // The tapered fabric follows the direction of airflow. In a calm it hangs
+  // down; stronger wind extends it and the tip ripples continuously.
+  const lift=RCGame.clamp(w.speed/6,0,1),reach=.1+.89*Math.sqrt(lift),drop=Math.sqrt(Math.max(.02,1-reach*reach));
+  const n=quality==='low'?8:12,sections=7;
+  function center(t){
+   const wave=(.015+.025*lift)*t*Math.sin(t*11-s.elapsed*(5+4*lift));
+   const forward=.28+W.length*reach*t;
+   return [W.x+dx*forward+dz*wave,W.height-.13-W.length*drop*t*(.64+.36*t),W.z+dz*forward-dx*wave];
+  }
+  function ring(t,i){
+   const c=center(t),a=i*2*Math.PI/n,r=.26*(1-.65*t)*(1+.035*Math.sin(t*18-s.elapsed*7)*lift);
+   const dy=-drop*(.64+.72*t),k=Math.hypot(reach,dy);
+   // Lateral vector and a perpendicular vector in the vertical wind plane.
+   return [c[0]+r*(dz*Math.cos(a)-dx*dy/k*Math.sin(a)),c[1]+r*reach/k*Math.sin(a),c[2]+r*(-dx*Math.cos(a)-dz*dy/k*Math.sin(a))];
+  }
+  for(let j=0;j<sections;j++)for(let i=0;i<n;i++){
+   const a=j/sections,b=(j+1)/sections,color=j%2?0xf9eed7:0xf16a23;
+   face(color,.92+.08*Math.cos(i*2*Math.PI/n),ring(a,i),ring(a,i+1),ring(b,i+1),ring(b,i));
+  }
+  const count=upload(sockBuffer,gl.DYNAMIC_DRAW);draw(sockBuffer,count);
+ }
  let tracker;
  return function render(s,view='chase',dt=0){
   if(view==='preview'){
@@ -1634,7 +1663,7 @@ function createScene(canvas){
   gl.uniform1f(uniform('jade'),place==='china'?1:0);
   gl.uniform1f(uniform('weather'),RCGame.outdoors(place)?({cloud:1,rain:2,fog:3}[s.weather]||0):0);
   gl.uniform1f(uniform('ticks'),s.elapsed);
-  gl.uniform1f(uniform('drift'),s.wind);
+  gl.uniform1f(uniform('drift'),RCGame.windInfo(s).x*.65);
   gl.uniform1f(uniform('indoor'),place==='small'?1:place==='hall'?2.5:0);
   gl.uniform1f(uniform('detail'),quality==='low'?0:quality==='ultra'?3:quality==='high'?2:1);
   gl.uniform1f(uniform('castEnabled'),shadows?1:0);
@@ -1676,6 +1705,7 @@ function createScene(canvas){
   }else draw(terrain,count-skyEnd,skyEnd);
   // Opaque surfaces reject hidden sky fragments before cloud shading.
   if(skyEnd>groundCount)draw(terrain,skyEnd-groundCount,groundCount);
+  if(place==='field')windSock(s);
   gl.uniform1f(layer,3);
   if(!fpv)draw(craft,total-shadow,shadow);
   if(place==='china'){
