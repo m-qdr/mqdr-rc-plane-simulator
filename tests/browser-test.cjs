@@ -17,6 +17,12 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   assert.equal(await ev('isSecureContext'),true);
   // Isolate from any real HID device the host exposes on first activation.
   await ev("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});pollDevices();$('controller').value='';$('controller').dispatchEvent(new Event('change'))");
+  if(process.argv.includes('--storm-only')){
+   await cdp('Runtime.evaluate',{expression:'effects.setActive(true)',userGesture:true});
+   await require('./storm.cjs')(ev);
+   assert.deepEqual(errors,[]);
+   return;
+  }
   if(process.argv.includes('--aux-only')){
    await cdp('Emulation.setFocusEmulationEnabled',{enabled:true});
    assert.ok(await ev(`(async()=>{

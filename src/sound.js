@@ -80,6 +80,8 @@ function createEngine(ctx,output){
   src.buffer=buffer;src.loop=true;filter.type=type;filter.frequency.value=hz;
   src.connect(filter).connect(gain);src.start();return filter;
  }
+ const thunder=channel();
+ const roll=noise(thunder,'lowpass',115);
  const tap=noise(channel(floor,.72),'bandpass',1550);
  const air=noise(wind,'bandpass',450),thump=noise(hit,'lowpass',700);
  // The blade waveform gates a narrow band of turbulent air on each pass.
@@ -87,8 +89,14 @@ function createEngine(ctx,output){
  prop.connect(channel(sweep.gain,.43));
  noise(sweep,'bandpass',1650);
  noise(channel(prop.detune,105),'lowpass',54);
- let selected;
+ let selected,rolling=false;
  function update(s,impact,view,t){
+  const rumble=s.storm?.rumble||0;
+  if(rumble||rolling){
+   rolling=rumble>0;
+   thunder.gain.setTargetAtTime(rumble*.95,t,.035);
+   roll.frequency.setTargetAtTime(82+170*rumble,t,.05);
+  }
   const voice=timbres[s.model];
   if(selected!==voice){
    selected=voice;

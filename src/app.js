@@ -348,6 +348,8 @@ function atmosphere(){
  const outside=!sim.mission&&G.outdoors(sim.place);
  $('outside').hidden=!outside;
  sim.weather=outside?$('weather').value:'clear';
+ if(sim.weather==='rain')sim.storm??=createStorm(sim.elapsed);
+ else sim.storm=null;
  const level=outside?Number($('wind').value):0,strong=level===3,gusts=strong&&$('wind-gusts').checked,variable=level>0&&$('wind-variable').checked;
  $('wind-variable-option').hidden=!level;$('wind-variable').disabled=!level;
  $('wind-gust-option').hidden=!strong;$('wind-gusts').disabled=!strong;
@@ -531,6 +533,7 @@ function frame(t){
   const falling=sim.crashed;
   const prev=sim.mission&&{x:sim.x,y:sim.y,z:sim.z,ground:sim.ground,afloat:sim.afloat,vy:sim.vy,bank:sim.bank};
   G.step(sim,c,dt);
+  sim.storm?.update(sim.elapsed,G.windInfo(sim));
   effects.update(sim,!falling&&sim.crashed,view);
   if(prev)updateTask(prev);
   else if(batteryStopped())pause('АКБ разряжена');
