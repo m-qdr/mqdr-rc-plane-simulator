@@ -255,6 +255,7 @@ function createScene(canvas){
        vec3 foam=texture2D(grain,flow).rgb;
        float streak=texture2D(grain,flow*vec2(3.9,1.7)+vec2(0.,ticks*.24)).g;
        float core=smoothstep(.32,.89,foam.r+.29*streak);
+       alpha=mix(.18+.27*core,1.,smoothstep(.25,4.,dist));
        c=mix(vec3(.18,.64,.71),vec3(.94,1.,1.),core);
        c+=.13*streak+.24*smoothstep(.85,1.,uv.y);
        c+=.13*sin(uv.x*34.+foam.g)*foam.r;
@@ -1009,6 +1010,8 @@ function createScene(canvas){
   }
   for(let z=-42;z<=42;z+=6)mark(0,z,.23,3,amber);
  }
+ const curtainBuffer=gl.createBuffer();
+ let curtainCount=0;
  const sprayBuffer=gl.createBuffer(),waterBuffer=gl.createBuffer(),splashBuffer=gl.createBuffer();
  let sprayCount=0,waterCount=0;
  function valleyGround(){
@@ -1061,15 +1064,12 @@ function createScene(canvas){
    edge=next;
   }
   waterCount=upload(waterBuffer,gl.STATIC_DRAW);data=solids;
-  const mist=[];
+  const mist=[],sheets=[];
   for(const fall of RCGame.water(place).falls){
    const {x,z,w}=fall;
-   // Bend over the ledge and fan out at the plunge pool.
-   const point=(u,t)=>RCGame.water(place).cascadePoint(fall,u,t);
-   const n=quality==='low'?7:quality==='ultra'?24:16;
-   for(let i=0;i<n;i++)for(let j=0;j<16;j++){
-    const u=i/n,v=(i+1)/n,t=j/16,k=(j+1)/16;
-    strip(3,point(u,t),point(v,t),point(v,k),point(u,k));
+   data=sheets;
+   for(const face of RCGame.valley.cascadeMesh(fall)){
+    for(const v of face)data.push(v[0],v[1],v[2],3,v[3],v[4]);
    }
    // Foam around the foot of the falls uses the same soft material as spray.
    data=mist;
@@ -1081,6 +1081,7 @@ function createScene(canvas){
    }
    data=solids;
   }
+  data=sheets;curtainCount=upload(curtainBuffer,gl.STATIC_DRAW);
   data=mist;sprayCount=upload(sprayBuffer,gl.STATIC_DRAW);data=solids;
  }
  function greatWall(){
@@ -1683,7 +1684,7 @@ function createScene(canvas){
    xyz('eye',mirror(eye));for(const k in cam)xyz(k,mirror(cam[k]));
    gl.uniform1f(uniform('reflecting'),1);gl.uniform1f(layer,0);
    draw(terrain,count-skyEnd,skyEnd);draw(terrain,skyEnd-groundCount,groundCount);
-   drawGates(s);
+   draw(curtainBuffer,curtainCount);drawGates(s);
    // Same mirrored basis and water clip as the cliffs, excluding the ground shadow.
    gl.uniform1f(layer,3);draw(craft,total-shadow,shadow);
    gl.uniform1f(uniform('reflecting'),0);
@@ -1721,14 +1722,35 @@ function createScene(canvas){
    gl.uniform1f(layer,6);draw(wakeBuffer,n);
   }
  }
+ function sprayQuad(tag,a,b,c,d){
+  for(const [v,u,w] of [[a,0,0],[b,1,0],[c,1,1],[a,0,0],[c,1,1],[d,0,1]])data.push(...v,tag,u,w);
+ }
+ function waterfallSpray(s,cam){
+  const e=s.cascadeSpray;
+  if(!e)return;
+  const t=s.elapsed-e.at;
+  if(t<0||t>=.86)return;
+  const [x,y,z]=e.hit,n=quality==='low'?20:quality==='ultra'?56:36;
+  for(let i=0;i<n;i++){
+   const a=i*2.4,v=e.size*(.5+(i*13%19)*.14),mist=i%5===0;
+   const spread=(t+.045)*v;
+   const center=[x+Math.cos(a)*spread+.035*e.dx*t,
+    y+((i%9-4)*.65+.35)*e.size*t-5*t*t,z+Math.sin(a)*spread+.035*e.dz*t];
+   if(center[1]<=0)continue;
+   const size=e.size*(mist?.11+t*.51:.024+.008*(i%6))*(1-.36*t);
+   const p=(u,w)=>center.map((c,k)=>c+size*(u*cam.right[k]+w*(mist?1:1.4)*cam.up[k]));
+   sprayQuad(6,p(-1,-1),p(1,-1),p(1,1),p(-1,1));
+  }
+  const count=upload(splashBuffer,gl.STREAM_DRAW);
+  gl.uniform1f(uniform('splashFade'),.78*(1-t/.86)**1.5);draw(splashBuffer,count);
+ }
  function splash(s,cam){
   const event=s.waterImpact,age=event?s.elapsed-event.at:Infinity;
   if(age<0||age>2.7)return;
   const {x,z,energy}=event,fade=Math.max(0,1-age/2.7);
   const [l,r]=RCGame.water(place).riverBounds(z);
   const radius=Math.min(Math.max(.12,.22+age*(.8+energy*.10)),Math.max(.15,Math.min(x-l,r-x)*.94));
-  function quad(tag,a,b,c,d){for(const [v,u,w] of [[a,0,0],[b,1,0],[c,1,1],[a,0,0],[c,1,1],[d,0,1]])data.push(...v,tag,u,w)}
-  quad(5,[x-radius,.023,z-radius],[x+radius,.023,z-radius],[x+radius,.023,z+radius],[x-radius,.023,z+radius]);
+  sprayQuad(5,[x-radius,.023,z-radius],[x+radius,.023,z-radius],[x+radius,.023,z+radius],[x-radius,.023,z+radius]);
   if(age<1.6)for(let i=0;i<(quality==='low'?10:quality==='ultra'?42:26);i++){
    const a=i*2.39996,velocity=.28+(i%7)*.13+energy*.073;
    const y=.035+age*(1.3+(i%6)*.18+energy*.10)-4.5*age*age;
@@ -1736,7 +1758,7 @@ function createScene(canvas){
    const center=[x+Math.cos(a)*velocity*age,y,z+Math.sin(a)*velocity*age];
    if(!RCGame.water(place).waterAt(center[0],center[2]))continue;
    const size=(.021+energy*.0015)*(.59+.43*Math.cos(i*13))*(1-age*.3),point=(u,v)=>center.map((c,k)=>c+size*(u*cam.right[k]+v*(1.85-age)*cam.up[k]));
-   quad(6,point(-1,-1),point(1,-1),point(1,1),point(-1,1));
+   sprayQuad(6,point(-1,-1),point(1,-1),point(1,1),point(-1,1));
   }
   const n=upload(splashBuffer,gl.DYNAMIC_DRAW);gl.uniform1f(uniform('splashFade'),fade);draw(splashBuffer,n);
  }
@@ -1871,7 +1893,7 @@ function createScene(canvas){
   if(RCGame.water(place)){
    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
    gl.depthMask(false);gl.uniform1f(layer,1);draw(waterBuffer,waterCount);
-   kelvin(s);gl.uniform1f(layer,0);draw(sprayBuffer,sprayCount);splash(s,cam);
+   kelvin(s);gl.uniform1f(layer,0);draw(curtainBuffer,curtainCount);draw(sprayBuffer,sprayCount);splash(s,cam);waterfallSpray(s,cam);
    gl.depthMask(true);gl.disable(gl.BLEND);
   }
   if(storm){

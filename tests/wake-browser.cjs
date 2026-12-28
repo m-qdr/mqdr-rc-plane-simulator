@@ -33,6 +33,17 @@ module.exports=async ev=>{
    const sides=[0,1].map(j=>diff(s.wake.map(a=>({...a,feet:[a.feet[j]]}))));
    const late=diff(aged(1.85)),gone=diff(aged(2.25));
    if(gl.getError()||Math.min(...sides)<100||full<=late||!late||gone)throw Error(JSON.stringify({place,quality,sides,full,late,gone}));
+   if(quality==='high'){
+    const wheels=Object.assign(G.initial(place,'breeze'),{x:(l+r)/2,z,ground:false,
+      speed:11,y:G.clearance('breeze')-.25*G.skimLimit('breeze'),vy:-.1});
+    for(let i=0;i<5;i++)G.step(wheels,{throttle:.8},1/60);
+    const frame=wake=>{render({...wheels,wake},'chase',0);return canvas.toDataURL('image/jpeg',.92)};
+    const skim=frame(wheels.wake);
+    if(!wheels.skim||skim===frame([]))throw Error('wheel track invisible');
+    if(place==='lake')images.skim=skim.split(',')[1];
+    for(let i=0;i<60;i++)G.step(wheels,{throttle:1,pitch:.58},1/60);
+    if(wheels.crashed||wheels.skim||wheels.trailing)throw Error('skim recovery');
+   }
    const times=[];let t=await raf();
    for(let i=0;i<48;i++){
     G.step(s,{throttle:.4,yaw:.06},1/60);render(s,'chase',1/60);
@@ -41,6 +52,20 @@ module.exports=async ev=>{
    times.sort((a,b)=>a-b);
    rows.push([place,quality,w,h,Math.round(times[21]*10)/10,Math.round(times[41]*10)/10,full,late]);
    if(gl.getError())throw Error('GL');
+  }
+  for(const f of G.valley.falls){
+   const [x,y,z]=G.valley.cascadePoint(f,.5,.5);
+   const s=Object.assign(G.initial('china'),{x,y,z:z-1,ground:false,speed:35});
+   G.step(s,{},.05);
+   if(s.crashed||!s.cascadeSpray)throw Error('missed waterfall '+x);
+   const shot=(age,spray)=>{
+    render({...s,elapsed:s.elapsed+age,cascadeSpray:spray},'chase',0);
+    return canvas.toDataURL('image/jpeg',.92);
+   };
+   const visible=shot(.18,s.cascadeSpray);
+   if(x===-17)images.curtain=visible.split(',')[1];
+   const absent=shot(.18,null),late=shot(.9,s.cascadeSpray),ended=shot(.9,null),error=gl.getError();
+   if(visible===absent||late!==ended||error)throw Error(JSON.stringify({x,missing:visible===absent,expired:late===ended,error,e:s.cascadeSpray}));
   }
   return {rows,images};
  })()`);

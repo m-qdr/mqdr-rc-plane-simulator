@@ -192,7 +192,65 @@
   // Keep the rendered water sheet and its clearance tests on the same curve.
   const cascadePoint=({x,z,w,h,r},u,t)=>[x+(u-.5)*w*(.78+.37*t),h*(1-t),
     z+r*.54*Math.exp(-t*12)-t*1.25+.28*Math.sin(u*19+x),u,t];
-  const valley={cascadePoint,towers,spans,wallHit,peaks,pagodas,canes,falls,river,riverBounds,crossDepth,depthAt,waterAt,platform,platformAt,hit:valleyHit};
+  // Share the exact strip diagonals with WebGL. Only build this mesh in China.
+  const curtains=new Map();
+  function cascadeMesh(f){
+    if(!curtains.has(f)){
+      const rows=Array.from({length:17},(_,j)=>Array.from({length:25},(_,i)=>cascadePoint(f,i/24,j/16)));
+      const faces=[];
+      for(let j=0;j<16;j++)for(let i=0;i<24;i++){
+        const a=rows[j][i],b=rows[j][i+1],c=rows[j+1][i+1],d=rows[j+1][i];
+        faces.push([a,b,c],[a,c,d]);
+      }
+      curtains.set(f,faces);
+    }
+    return curtains.get(f);
+  }
+  // Triangles are single-valued in XY. Interpolate signed distances to
+  // their planes along each swept segment and then reject outside hits.
+  function pierce(a,b,c,p,q){
+    const x=b[0]-a[0],y=b[1]-a[1],u=c[0]-a[0],v=c[1]-a[1],det=x*v-u*y;
+    const depth=r=>{
+      const dx=r[0]-a[0],dy=r[1]-a[1];
+      return (r[2]-a[2])*det-(dx*v-dy*u)*(b[2]-a[2])-(x*dy-y*dx)*(c[2]-a[2]);
+    };
+    const start=depth(p),end=depth(q);
+    if(start===end||start*end>0)return;
+    const t=start/(start-end),X=p[0]+t*(q[0]-p[0]),Y=p[1]+t*(q[1]-p[1]);
+    const i=((X-a[0])*v-(Y-a[1])*u)/det,j=(x*(Y-a[1])-y*(X-a[0]))/det;
+    if(i>=-1e-7&&j>=-1e-7&&i+j<=1.0000001)return [X,Y,p[2]+t*(q[2]-p[2])];
+  }
+  function crossCurtain(s,x,y,z,dt){
+    const e=s.cascadeSpray;
+    if(e&&s.elapsed-e.at>.86)s.cascadeSpray=null;
+    if(s.crashed||s.ground||s.inWater||s.afloat)return;
+    const speed=Math.hypot(s.x-x,s.y-y,s.z-z)/dt;
+    if(speed<.3)return;
+    const radius=models[s.model].span/2;
+    const f=falls.find(f=>Math.abs(s.x-f.x)<f.w*.58+radius+3&&s.y<f.h+radius+3&&
+      s.z>f.z-5-radius&&s.z<f.z+f.r*.54+radius+4);
+    if(!f){s.inCurtain=false;return}
+    const {right,forward}=basis(s.heading,s.pitch,s.bank),k=scale(s.model);
+    const offset=(r,b)=>[s.x,s.y,s.z].map((p,i)=>p+r*right[i]+b*forward[i]);
+    const left=offset(-radius,0),tip=offset(radius,0),nose=offset(0,1.3*k),tail=offset(0,-1.7*k);
+    const probes=[[[x,y,z],[s.x,s.y,s.z]],[left,tip],[nose,tail]];
+    for(const point of [left,tip,nose])probes.push([[point[0]+x-s.x,point[1]+y-s.y,point[2]+z-s.z],point]);
+    const lo=Math.min(y,s.y)-radius,hi=Math.max(y,s.y)+radius;
+    for(const [a,b,c] of cascadeMesh(f)){
+      if(a[1]<lo||c[1]>hi)continue;
+      for(const [p,q] of probes){
+        const hit=pierce(a,b,c,p,q);
+        if(!hit)continue;
+        if(!s.inCurtain&&(!e||s.elapsed-e.at>.24)){
+          s.cascadeSpray={at:s.elapsed,hit,size:clamp(.24+radius*.6+speed*.018,.35,1.45),
+            dx:(s.x-x)/dt,dz:(s.z-z)/dt};
+        }
+        s.inCurtain=true;return;
+      }
+    }
+    s.inCurtain=false;
+  }
+  const valley={cascadeMesh,cascadePoint,towers,spans,wallHit,peaks,pagodas,canes,falls,river,riverBounds,crossDepth,depthAt,waterAt,platform,platformAt,hit:valleyHit};
   // Piecewise linear shoreline shares the mesh's one-unit rows.
   function lakeRow(z){
     const t=Math.sqrt(Math.max(0,1-(z/155)**2)),mid=5*Math.sin(z*.044)*t;
@@ -488,8 +546,9 @@
   }
   function step(s,c,dt){
     dt=clamp(finite(dt),0,.05);
-    const x=s.x,z=s.z;
+    const x=s.x,y=s.y,z=s.z;
     advance(s,c,dt);
+    if(dt>0&&s.place==='china')crossCurtain(s,x,y,z,dt);
     if(dt>0&&water(s.place))trail(s,x,z,dt);
     // Measure the accepted displacement after swept collision checks. Project
     // on the horizontal nose direction, including inverted ACRO attitudes.
