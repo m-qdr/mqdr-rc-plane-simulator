@@ -596,6 +596,57 @@ function createScene(canvas){
   for(let i=0;i<160;i++)face(white,1,p(i,radius),p(i+1,radius),p(i+1,radius-width),p(i,radius-width));
   data=solids;
  }
+ // Folded leaf whorls. Every vertex stays inside the gameplay ellipsoid.
+ function crown(c,color,n,fir,seed){
+  const bands=fir?[-1,-.57,-.31,-.13,.15,.31,.52,.61,1]:[-1,-.66,-.31,.09,.48,.79,1];
+  let prev;
+  for(let k=0;k<bands.length;k++){
+   const row=[],tip=k===0||k===bands.length-1;
+   for(let i=0;i<n;i++){
+    const t=i*2*Math.PI/n+seed+(k%2)*.23;
+    const ripple=Math.sin(t*5+seed+k)*.52+Math.sin(t*3-k)*.48;
+    const y=bands[k]+(tip?0:.086*ripple);
+    const radius=c.r*Math.sqrt(Math.max(0,1-y*y))*(fir&&k%2===0?.61:.94+.06*ripple)*(fir&&y>0?1-.63*y:1);
+    row.push([c.x+radius*Math.cos(t),c.y+y*c.ry,c.z+radius*Math.sin(t)]);
+   }
+   if(prev)for(let i=0;i<n;i++){
+    const j=(i+1)%n,t=(i+.5)*2*Math.PI/n+seed;
+    const light=.86+.24*bands[k]+.19*Math.cos(t-1.12)+.085*Math.sin(t*5-k);
+    if(k>1)face(color,light,prev[i],prev[j],row[j]);
+    if(!tip)face(color,light*.97,prev[i],row[j],row[i]);
+   }
+   prev=row;
+  }
+ }
+ // Continuous mountain chains outside the playable area. Share the skyline
+ // between adjacent facets and vary the snow line separately from the crest.
+ function ranges(){
+  const count=quality==='ultra'?640:420;
+  for(let band=0;band<3;band++){
+   const radius=[505,415,310][band],height=[111,65,28][band];
+   const ridge=i=>{
+    const t=(i%count)*2*Math.PI/count,a=t+band*2.1;
+    const fold=Math.sin(a*21)+.55*Math.cos(a*36)+.29*Math.sin(a*74)+.18*Math.cos(a*169);
+    const top=height*(.85+.22*Math.sin(7*a)+.17*Math.cos(12*a)+.14*fold);
+    const line=Math.min(top,93+6*Math.sin(a*24)+8*Math.sin(a*83)+5*Math.cos(a*147));
+    return [0,.43*line,line,top].map((y,k)=>{
+     const r=radius-(top-y)*.73+fold*(2+3*y/top);
+     return [r*Math.sin(t),y,r*Math.cos(t)];
+    });
+   };
+   let left=ridge(0);
+   for(let i=1;i<=count;i++){
+    const right=ridge(i);
+    const slope=(left[3][1]-right[3][1])*count/(radius*6.28);
+    for(let j=0;j<3;j++){
+     const tint=j===2?0xfff7e8:[0x445978,0x34556a,0x27574f][band];
+     const light=.88+.23*Math.tanh(slope)+.08*j;
+     face(tint,light,left[j],right[j],right[j+1],left[j+1]);
+    }
+    left=right;
+   }
+  }
+ }
  function tree({x,z,h,trunk,lobes,tone}){
   const palette=[0x6d9b48,0x297a67,0xb7b43e,0x519754,0xe58d34];
   const n=quality==='ultra'?12:quality==='low'?4:(quality==='high'||quality==='ultra')?9:6;
@@ -606,7 +657,9 @@ function createScene(canvas){
     face(0x67432f,1,[x-w,h*.19,z],[x+w,h*.19,z],[c.x+w,c.y,c.z],[c.x-w,c.y,c.z]);
    }
    const color=palette[tone]|0x4000000;
-   if(tone===1||tone===3){
+   if((quality==='high'||quality==='ultra')&&Math.abs(x)<100){
+    crown(c,color,n+2,tone===1||tone===3,x+z*.78+i);
+   }else if(tone===1||tone===3){
     // Scalloped fir tiers use the same crown envelopes as broadleaf trees.
     for(let tier=0;tier<2;tier++)for(let j=0;j<n;j++){
      const base=c.y+c.ry*(tier*.6-.59);
@@ -615,10 +668,6 @@ function createScene(canvas){
     }
    }else{
     oval(c.x,c.y,c.z,c.r,c.ry,c.r,color,n);
-    if((quality==='high'||quality==='ultra')&&Math.abs(x)<80)for(let j=0;j<4;j++){
-     const t=j*Math.PI*.5+x;
-     oval(c.x+Math.sin(t)*c.r*.65,c.y+c.ry*(.32+.09*Math.sin(z+j)),c.z+Math.cos(t)*c.r*.65,c.r*.43,c.ry*.5,c.r*.43,j%2?color:[0x91b748,0,0xe2bf51,0,0xfbb948][tone],5);
-    }
    }
   }
  }
@@ -923,7 +972,7 @@ function createScene(canvas){
   const low=quality==='low',high=(quality==='high'||quality==='ultra');
   // Submit the central rock walls before distant scenery for early depth rejection.
   for(const p of [...peaks].sort((a,b)=>a.x*a.x+a.z*a.z-b.x*b.x-b.z*b.z)){
-   const {x,z,rings,h}=p,n=Math.hypot(x,z)>180?8:low?12:20;
+   const {x,z,rings,h}=p,n=Math.hypot(x,z)>180?8:low?12:high?32:20;
    const vertex=(ring,i)=>[x+ring.r*Math.cos(i*2*Math.PI/n),ring.y,z+ring.r*Math.sin(i*2*Math.PI/n)];
    for(let i=0;i<n;i++){
     const light=.82+.22*Math.sin(i*2*Math.PI/n+.3)+.07*Math.sin(i*23+x);
@@ -1044,7 +1093,8 @@ function createScene(canvas){
   }
   if(place==='china')return jadeValley();
   // Staggered ridges with irregular snow lines and sunlit rock faces.
-  for(let i=0;i<58;i++){
+  if(quality==='high'||quality==='ultra')ranges();
+  else for(let i=0;i<58;i++){
    const t=i*2*Math.PI/58,x=510*Math.sin(t),z=510*Math.cos(t);
    const peak=[x,59+65*(.5+.5*Math.sin(i*13.7)),z];
    const base=j=>[x+98*Math.sin(j*Math.PI/4),0,z+99*Math.cos(j*Math.PI/4)];
