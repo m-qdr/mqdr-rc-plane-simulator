@@ -1,0 +1,1402 @@
+{
+ "renderer": {
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Pro, Unspecified Version)",
+  "vendor": "Google Inc. (Apple)",
+  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+  "dpr": 1
+ },
+ "rows": [
+  {
+   "scene": "field",
+   "quality": "low",
+   "weather": "clear",
+   "view": "chase",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     11.054453258247221,
+     3.080845038538096,
+     -44.07546581992673,
+     false,
+     false
+    ],
+    [
+     11.054453258247221,
+     3.080845038538096,
+     -44.07546581992673,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 120,
+    "median": 16.7,
+    "p95": 16.7,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 120,
+    "median": 1.16,
+    "p95": 1.2,
+    "p99": 1.54,
+    "max": 2,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "roof",
+   "quality": "low",
+   "weather": "clear",
+   "view": "chase",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     42.05445325824725,
+     75.08084503853816,
+     -56.0754658199267,
+     false,
+     false
+    ],
+    [
+     42.05445325824725,
+     75.08084503853816,
+     -56.0754658199267,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 120,
+    "median": 16.7,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 120,
+    "median": 1.64,
+    "p95": 1.7,
+    "p99": 1.73,
+    "max": 1.73,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "small",
+   "quality": "low",
+   "weather": "clear",
+   "view": "chase",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     0.05445325824722156,
+     3.080845038538096,
+     5.92453418007329,
+     false,
+     false
+    ],
+    [
+     0.05445325824722156,
+     3.080845038538096,
+     5.92453418007329,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 120,
+    "median": 16.7,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 120,
+    "median": 0.93,
+    "p95": 0.99,
+    "p99": 1.14,
+    "max": 1.54,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "hall",
+   "quality": "low",
+   "weather": "clear",
+   "view": "chase",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     0.05445325824722156,
+     3.080845038538096,
+     -27.07546581992672,
+     false,
+     false
+    ],
+    [
+     0.05445325824722156,
+     3.080845038538096,
+     -27.07546581992672,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 120,
+    "median": 16.7,
+    "p95": 16.7,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 120,
+    "median": 1.05,
+    "p95": 1.12,
+    "p99": 1.38,
+    "max": 1.45,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "river",
+   "quality": "low",
+   "weather": "clear",
+   "view": "chase",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     0.05445325824722156,
+     8.080845038538095,
+     -44.07546581992673,
+     false,
+     false
+    ],
+    [
+     0.05445325824722156,
+     8.080845038538095,
+     -44.07546581992673,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 120,
+    "median": 16.7,
+    "p95": 16.7,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 120,
+    "median": 2.6,
+    "p95": 2.7,
+    "p99": 2.89,
+    "max": 2.96,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "field",
+   "quality": "medium",
+   "weather": "clear",
+   "view": "chase",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     11.054453258247221,
+     3.080845038538096,
+     -44.07546581992673,
+     false,
+     false
+    ],
+    [
+     11.054453258247221,
+     3.080845038538096,
+     -44.07546581992673,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 120,
+    "median": 16.7,
+    "p95": 16.7,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 120,
+    "median": 1.33,
+    "p95": 1.38,
+    "p99": 2.07,
+    "max": 3.8,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "roof",
+   "quality": "medium",
+   "weather": "clear",
+   "view": "chase",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     42.05445325824725,
+     75.08084503853816,
+     -56.0754658199267,
+     false,
+     false
+    ],
+    [
+     42.05445325824725,
+     75.08084503853816,
+     -56.0754658199267,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 120,
+    "median": 16.7,
+    "p95": 16.7,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 120,
+    "median": 1.91,
+    "p95": 2.01,
+    "p99": 2.02,
+    "max": 2.03,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "small",
+   "quality": "medium",
+   "weather": "clear",
+   "view": "chase",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     0.05445325824722156,
+     3.080845038538096,
+     5.92453418007329,
+     false,
+     false
+    ],
+    [
+     0.05445325824722156,
+     3.080845038538096,
+     5.92453418007329,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 120,
+    "median": 16.7,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 120,
+    "median": 1.1,
+    "p95": 1.26,
+    "p99": 2.07,
+    "max": 2.36,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "hall",
+   "quality": "medium",
+   "weather": "clear",
+   "view": "chase",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     0.05445325824722156,
+     3.080845038538096,
+     -27.07546581992672,
+     false,
+     false
+    ],
+    [
+     0.05445325824722156,
+     3.080845038538096,
+     -27.07546581992672,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 120,
+    "median": 16.7,
+    "p95": 16.7,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 120,
+    "median": 1.04,
+    "p95": 1.11,
+    "p99": 1.15,
+    "max": 3.04,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "river",
+   "quality": "medium",
+   "weather": "clear",
+   "view": "chase",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     0.05445325824722156,
+     8.080845038538095,
+     -44.07546581992673,
+     false,
+     false
+    ],
+    [
+     0.05445325824722156,
+     8.080845038538095,
+     -44.07546581992673,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 120,
+    "median": 16.7,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 120,
+    "median": 3.04,
+    "p95": 3.11,
+    "p99": 3.54,
+    "max": 4.05,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "field",
+   "quality": "high",
+   "weather": "clear",
+   "view": "chase",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     11.054453258247221,
+     3.080845038538096,
+     -44.07546581992673,
+     false,
+     false
+    ],
+    [
+     11.054453258247221,
+     3.080845038538096,
+     -44.07546581992673,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 120,
+    "median": 16.7,
+    "p95": 16.7,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 120,
+    "median": 1.71,
+    "p95": 1.79,
+    "p99": 2.38,
+    "max": 2.53,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "roof",
+   "quality": "high",
+   "weather": "clear",
+   "view": "chase",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     42.05445325824725,
+     75.08084503853816,
+     -56.0754658199267,
+     false,
+     false
+    ],
+    [
+     42.05445325824725,
+     75.08084503853816,
+     -56.0754658199267,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 120,
+    "median": 16.7,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 120,
+    "median": 2.12,
+    "p95": 2.24,
+    "p99": 2.8,
+    "max": 4.25,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "small",
+   "quality": "high",
+   "weather": "clear",
+   "view": "chase",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     0.05445325824722156,
+     3.080845038538096,
+     5.92453418007329,
+     false,
+     false
+    ],
+    [
+     0.05445325824722156,
+     3.080845038538096,
+     5.92453418007329,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 120,
+    "median": 16.7,
+    "p95": 16.7,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 120,
+    "median": 1.34,
+    "p95": 2.19,
+    "p99": 2.63,
+    "max": 2.76,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "hall",
+   "quality": "high",
+   "weather": "clear",
+   "view": "chase",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     0.05445325824722156,
+     3.080845038538096,
+     -27.07546581992672,
+     false,
+     false
+    ],
+    [
+     0.05445325824722156,
+     3.080845038538096,
+     -27.07546581992672,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 120,
+    "median": 16.7,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 120,
+    "median": 1.24,
+    "p95": 2.24,
+    "p99": 2.33,
+    "max": 2.65,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "river",
+   "quality": "high",
+   "weather": "clear",
+   "view": "chase",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     0.05445325824722156,
+     8.080845038538095,
+     -44.07546581992673,
+     false,
+     false
+    ],
+    [
+     0.05445325824722156,
+     8.080845038538095,
+     -44.07546581992673,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 120,
+    "median": 16.7,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 120,
+    "median": 1.38,
+    "p95": 3.73,
+    "p99": 4.33,
+    "max": 4.36,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "field",
+   "quality": "ultra",
+   "weather": "clear",
+   "view": "chase",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     11.054453258247221,
+     3.080845038538096,
+     -44.07546581992673,
+     false,
+     false
+    ],
+    [
+     11.054453258247221,
+     3.080845038538096,
+     -44.07546581992673,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 120,
+    "median": 16.7,
+    "p95": 16.7,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 120,
+    "median": 1.88,
+    "p95": 2.68,
+    "p99": 2.76,
+    "max": 4.82,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "roof",
+   "quality": "ultra",
+   "weather": "clear",
+   "view": "chase",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     42.05445325824725,
+     75.08084503853816,
+     -56.0754658199267,
+     false,
+     false
+    ],
+    [
+     42.05445325824725,
+     75.08084503853816,
+     -56.0754658199267,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 120,
+    "median": 16.7,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 120,
+    "median": 1.76,
+    "p95": 3.05,
+    "p99": 3.34,
+    "max": 4.5,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "small",
+   "quality": "ultra",
+   "weather": "clear",
+   "view": "chase",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     0.05445325824722156,
+     3.080845038538096,
+     5.92453418007329,
+     false,
+     false
+    ],
+    [
+     0.05445325824722156,
+     3.080845038538096,
+     5.92453418007329,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 120,
+    "median": 16.7,
+    "p95": 16.7,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 120,
+    "median": 1.37,
+    "p95": 2.33,
+    "p99": 2.67,
+    "max": 2.96,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "hall",
+   "quality": "ultra",
+   "weather": "clear",
+   "view": "chase",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     0.05445325824722156,
+     3.080845038538096,
+     -27.07546581992672,
+     false,
+     false
+    ],
+    [
+     0.05445325824722156,
+     3.080845038538096,
+     -27.07546581992672,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 120,
+    "median": 16.7,
+    "p95": 16.7,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 120,
+    "median": 1.29,
+    "p95": 2.07,
+    "p99": 2.38,
+    "max": 2.42,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "river",
+   "quality": "ultra",
+   "weather": "clear",
+   "view": "chase",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     0.05445325824722156,
+     8.080845038538095,
+     -44.07546581992673,
+     false,
+     false
+    ],
+    [
+     0.05445325824722156,
+     8.080845038538095,
+     -44.07546581992673,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 120,
+    "median": 16.7,
+    "p95": 16.7,
+    "p99": 16.7,
+    "max": 16.7,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 120,
+    "median": 1.86,
+    "p95": 4.19,
+    "p99": 7.45,
+    "max": 7.9,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "river",
+   "quality": "ultra",
+   "weather": "rain",
+   "view": "fpv",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     0.6076373987363392,
+     8.752466568034134,
+     -14.80055527634841,
+     false,
+     false
+    ],
+    [
+     0.6076373987363392,
+     8.752466568034134,
+     -14.80055527634841,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 300,
+    "median": 16.7,
+    "p95": 16.7,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 300,
+    "median": 2.37,
+    "p95": 3.95,
+    "p99": 5.01,
+    "max": 7.18,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "river",
+   "quality": "ultra",
+   "weather": "fog",
+   "view": "los",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     0.6076373987363392,
+     8.752466568034134,
+     -14.80055527634841,
+     false,
+     false
+    ],
+    [
+     0.6076373987363392,
+     8.752466568034134,
+     -14.80055527634841,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 300,
+    "median": 16.7,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 300,
+    "median": 2.9,
+    "p95": 3.4,
+    "p99": 4.08,
+    "max": 5.97,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "roof",
+   "quality": "ultra",
+   "weather": "rain",
+   "view": "fpv",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     42.607637398736365,
+     75.75246656803424,
+     -26.800555276348387,
+     false,
+     false
+    ],
+    [
+     42.607637398736365,
+     75.75246656803424,
+     -26.800555276348387,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 300,
+    "median": 16.7,
+    "p95": 16.7,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 300,
+    "median": 2.05,
+    "p95": 2.15,
+    "p99": 3.71,
+    "max": 4.36,
+    "over50": 0,
+    "over500": 0
+   }
+  },
+  {
+   "scene": "roof",
+   "quality": "ultra",
+   "weather": "fog",
+   "view": "los",
+   "size": {
+    "w": 1521,
+    "h": 995,
+    "css": [
+     1049,
+     686
+    ],
+    "scale": [
+     1.449952335557674,
+     1.4504373177842567
+    ],
+    "dpr": 1
+   },
+   "positions": [
+    [
+     42.607637398736365,
+     75.75246656803424,
+     -26.800555276348387,
+     false,
+     false
+    ],
+    [
+     42.607637398736365,
+     75.75246656803424,
+     -26.800555276348387,
+     false,
+     false
+    ]
+   ],
+   "timer": true,
+   "disjoint": false,
+   "costs": {},
+   "vertices": {},
+   "error": 0,
+   "rafStats": {
+    "n": 300,
+    "median": 16.7,
+    "p95": 16.7,
+    "p99": 16.8,
+    "max": 16.8,
+    "over50": 0,
+    "over500": 0
+   },
+   "gpuStats": {
+    "n": 300,
+    "median": 1.07,
+    "p95": 1.23,
+    "p99": 1.76,
+    "max": 2.76,
+    "over50": 0,
+    "over500": 0
+   }
+  }
+ ]
+}
