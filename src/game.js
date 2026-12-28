@@ -5,13 +5,14 @@
   const controls=(axes,map)=>({roll:axis(axes[map.roll.axis],map.roll.invert),pitch:axis(axes[map.pitch.axis],map.pitch.invert),yaw:axis(axes[map.yaw.axis],map.yaw.invert),throttle:Number.isFinite(axes[map.throttle.axis])?clamp((axis(axes[map.throttle.axis],map.throttle.invert)+1)/2,0,1):0});
   const defaults=()=>({roll:{axis:0,invert:false},pitch:{axis:1,invert:true},yaw:{axis:2,invert:false},throttle:{axis:3,invert:true}});
   const models={
+    aqua:{span:1.1,half:2.65,stall:5,thrust:7,agility:.93,drag:.014,climb:6,trim:.28},
     glider:{span:2,half:3.9,stall:4.7,thrust:5.8,agility:.73,drag:.011,climb:5.6,trim:.2,sink:.24},
     breeze:{span:.8,half:2.75,stall:6, thrust:6, agility:1},
     dart:{span:1.2,half:1.95,stall:8, thrust:9, agility:1.55},
     ruby:{span:.48,half:2.18,stall:4.1,thrust:5.35,agility:1.28,drag:.017,climb:5.9,trim:.34},
     moth:{span:.4,half:2.45,stall:3.3, thrust:4.4, agility:.85, drag:.023, climb:5.5, trim:.45}
   };
-  const colors={glider:'#0977aa',ruby:'#ff0925',dart:'#ff5135',moth:'#24d4bc',breeze:'#ffae19'};
+  const colors={aqua:'#04b9ca',glider:'#0977aa',ruby:'#ff0925',dart:'#ff5135',moth:'#24d4bc',breeze:'#ffae19'};
   const ranges={weight:[75,130],thrust:[75,135],agility:[70,130],capacity:[50,175],drain:[60,150]};
   function validCopy(c){
     return !!c&&typeof c==='object'&&typeof c.base==='string'&&Object.hasOwn(models,c.base)&&
@@ -53,13 +54,17 @@
   for(const side of [-1,1])for(let j=-6;j<=6;j++){
     homes.push({x:side*18,z:j*46,w:9,d:12,h:4+(j+6+(side>0?1:0))%3,rise:2.4});
   }
-  const trees={field:[],city:[]};
+  const trees={field:[],city:[],lake:[]};
   function plant(place,x,z,i){
     const h=4.5+(i*17%13)*.38,r=h*.265;
     // Overlapping ellipsoids form an asymmetric crown.
     const lobes=[[0,.7,0,1,.30],[-.48,.55,.15,.74,.21],[.44,.58,-.22,.78,.24]]
       .map(([a,b,c,d,e])=>({x:x+a*r,y:b*h,z:z+c*r,r:d*r,ry:e*h}));
     trees[place].push({x,z,h,trunk:r*.12,lobes,tone:i%5});
+  }
+  for(let i=0;i<216;i++){
+    const a=i*2.4,x=(79+i*31%54)*Math.cos(a),z=(196+i*47%58)*Math.sin(a);
+    if(Math.abs(x)>103||x< -68||Math.abs(z)>235)plant('lake',x,z,i);
   }
   for(let i=0;i<270;i++){
     const x=(i%2?1:-1)*(19+i*83%220),z=i*157%505-252;
@@ -188,14 +193,30 @@
   const cascadePoint=({x,z,w,h,r},u,t)=>[x+(u-.5)*w*(.78+.37*t),h*(1-t),
     z+r*.54*Math.exp(-t*12)-t*1.25+.28*Math.sin(u*19+x),u,t];
   const valley={cascadePoint,towers,spans,wallHit,peaks,pagodas,canes,falls,river,riverBounds,crossDepth,depthAt,waterAt,platform,platformAt,hit:valleyHit};
+  // Piecewise linear shoreline shares the mesh's one-unit rows.
+  function lakeRow(z){
+    const t=Math.sqrt(Math.max(0,1-(z/155)**2)),mid=5*Math.sin(z*.044)*t;
+    const w=t*(54+4*Math.sin(.09*z)+3*Math.cos(.053*z));
+    return [mid-w,mid+w];
+  }
+  function lakeBounds(z){
+    const i=Math.floor(z),b=lakeRow(i+1);
+    return lakeRow(i).map((x,k)=>x+(b[k]-x)*(z-i));
+  }
+  const lake={river:lakeRow,riverBounds:lakeBounds,falls:[],
+    waterAt(x,z){const [l,r]=lakeBounds(z);return x>l&&x<r},
+    crossDepth(u,z){return 7*Math.max(0,1-(z/155)**2)*Math.sin(Math.PI*clamp(u,0,1))**.8},
+    depthAt(x,z){const [l,r]=lakeBounds(z);return x>l&&x<r?lake.crossDepth((x-l)/(r-l),z):0}
+  };
+  const water=place=>place==='lake'?lake:place==='china'?valley:null;
   function outsideHit(s){
     const city=s.place==='city',r=models[s.model].span/2;
     if(s.place==='china')return valleyHit(s.x,s.y,s.z,r)||(platformAt(s.x,s.z)&&s.y<floorY(s)-1e-6);
     if(s.place==='field'&&s.y<windsock.height+r&&Math.hypot(s.x-windsock.x,s.z-windsock.z)<windsock.radius+r)return true;
     const near=(b,w=b.w,d=b.d)=>Math.abs(s.x-b.x)<w/2+r&&Math.abs(s.z-b.z)<d/2+r;
-    if(s.y<.55+r&&lights.some(b=>near(b)))return true;
+    if(s.place!=='lake'&&s.y<.55+r&&lights.some(b=>near(b)))return true;
     if(city&&buildings.some(b=>near(b)&&(s.y<b.h+r||s.y<b.h+2+r&&near(b,b.w*.6,b.d*.6))))return true;
-    for(const b of city?homes:hangars){
+    for(const b of s.place==='lake'?[]:city?homes:hangars){
       if(!near(b))continue;
       const roof=b.rise*(1-2*Math.max(0,Math.abs(s.x-b.x)-r)/b.w);
       if(s.y<b.h+roof+r)return true;
@@ -209,7 +230,7 @@
     }
     return false;
   }
-  const outdoors=place=>place==='field'||place==='city'||place==='china';
+  const outdoors=place=>place==='lake'||place==='field'||place==='city'||place==='china';
   // Wind is a horizontal world-space vector; +Z is the north of the map.
   // The signed choice is retained for existing saved preferences and sets
   // the initial direction, while the actual heading walks continuously.
@@ -257,7 +278,7 @@
     w.speed=baseWind(w.level)+extra;
   }
   const initial=(place='field',model='breeze',mode='angle')=>({
-    place,model,mode,x:0,y:clearance(model)+groundHeight(place,0,-85),battery:100,finished:false,z:place==='small'?smallHall.start:place==='hall'?gliderHall.start:-85,heading:0,bank:0,pitch:0,
+    place,model,mode,x:place==='lake'&&model!=='aqua'?84:0,afloat:place==='lake'&&model==='aqua',y:clearance(model)+groundHeight(place,0,-85),battery:100,finished:false,z:place==='small'?smallHall.start:place==='hall'?gliderHall.start:-85,heading:0,bank:0,pitch:0,
     weather:"clear",wind:0,windGusts:false,windState:null,elapsed:0,inWater:false,waterImpact:null,surfaces:{roll:0,pitch:0,yaw:0},speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,yawRate:0,turn:0,vy:0,spin:0,stall:false
   });
   function collision(s){
@@ -266,13 +287,13 @@
   }
   function impact(s,obstacle){
     const velocity=s.speed*Math.cos(s.pitch)*(obstacle?-.35:.72);
-    Object.assign(s,{crashed:true,ground:false,throttle:0,timeDown:0,
+    Object.assign(s,{afloat:false,crashed:true,ground:false,throttle:0,timeDown:0,
       vx:velocity*Math.sin(s.heading),vz:velocity*Math.cos(s.heading),
       vy:obstacle?Math.min(-1,s.vy):Math.max(1.3,-s.vy*.32),
       rollRate:3+Math.abs(s.rollRate),pitchRate:-2.4});
   }
   function waterContact(s){
-    if(s.place!=='china'||!waterAt(s.x,s.z))return false;
+    if(!water(s.place)?.waterAt(s.x,s.z))return false;
     const span=models[s.model].span/2;
     return s.y<=Math.max(clearance(s.model),Math.abs(Math.sin(s.bank))*span+.25*scale(s.model));
   }
@@ -281,7 +302,7 @@
     const energy=clamp(Math.hypot(s.speed,s.vy),.5,35);
     if(!s.crashed){
       const v=s.speed*Math.cos(s.pitch);
-      Object.assign(s,{crashed:true,ground:false,throttle:0,timeDown:0,vx:v*Math.sin(s.heading),vz:v*Math.cos(s.heading),rollRate:1.5,pitchRate:-.9});
+      Object.assign(s,{afloat:false,crashed:true,ground:false,throttle:0,timeDown:0,vx:v*Math.sin(s.heading),vz:v*Math.cos(s.heading),rollRate:1.5,pitchRate:-.9});
     }
     Object.assign(s,{inWater:true,waterImpact:{x:s.x,z:s.z,at:s.elapsed,energy},vx:s.vx*.48,vz:s.vz*.48,vy:Math.min(-.25,s.vy*.45-energy*.045),ground:false});
   }
@@ -294,7 +315,7 @@
     return false;
   }
   function waterTumble(s,dt){
-    const floor=clearance(s.model),depth=depthAt(s.x,s.z);
+    const floor=clearance(s.model),depth=water(s.place).depthAt(s.x,s.z);
     if(depth<=0){s.inWater=false;return tumble(s,dt)}
     // Exponential drag and a damped buoyancy spring: immersion is limited by
     // the river bed, not the old flat land plane. Foam airframes resurface.
@@ -306,7 +327,7 @@
     s.vx*=drag;s.vz*=drag;
     if(moveSolid(s,'x',s.vx*dt))s.vx=0;
     if(moveSolid(s,'z',s.vz*dt))s.vz=0;
-    s.y=Math.max(s.y,floor-depthAt(s.x,s.z));
+    s.y=Math.max(s.y,floor-water(s.place).depthAt(s.x,s.z));
     s.speed=Math.hypot(s.vx,s.vz);
     s.bank+=(.17-s.bank)*(1-Math.exp(-4.5*dt));s.pitch*=Math.exp(-4.5*dt);
     s.rollRate*=drag;s.pitchRate*=drag;s.timeDown+=dt;
@@ -427,7 +448,7 @@
     }
     if(s.ground)s.pitch=clamp(s.pitch,0,.24);
     const upright=Math.cos(s.bank)*Math.cos(s.pitch);
-    const drag=(m.drag??.009)*s.speed*s.speed+.32+(s.ground?.55:Math.abs(Math.sin(s.bank))*.55);
+    const drag=(s.afloat?.42+.009*s.speed*s.speed:0)+(m.drag??.009)*s.speed*s.speed+.32+(s.ground?.55:Math.abs(Math.sin(s.bank))*.55);
     s.speed=clamp(s.speed+dt*(m.thrust*s.throttle*power-drag-(s.ground?0:(m.climb??7)*Math.sin(s.pitch))),0,45);
     follow('turn',(local?0:stick('yaw')*.85*authority)+9.81*Math.sin(s.bank)*(local?Math.cos(s.pitch):1)/Math.max(.5,Math.abs(Math.cos(s.bank)))/Math.max(m.stall,s.speed),5);
     s.heading+=s.turn*dt;
@@ -438,11 +459,15 @@
       const wind=windInfo(s);s.x+=wind.x*dt;s.z+=wind.z*dt;
     }
     s.z+=Math.cos(s.heading)*travel;
+    const wet=water(s.place)?.waterAt(s.x,s.z);
+    // Amphibians taxi across a level shore, but still drop off the raised deck.
+    if(s.ground&&s.model==='aqua'&&floorY(s)>=y0-1e-6)s.afloat=!!wet;
     // Rolling off the raised deck leaves the aircraft unsupported: it must
     // actually fall to the water surface instead of instantly splashing.
-    if(s.ground&&s.place==='china'&&(waterAt(s.x,s.z)||floorY(s)<y0-1e-6))s.ground=false;
+    if(s.ground&&!s.afloat&&water(s.place)&&(wet||floorY(s)<y0-1e-6))s.ground=false;
     if(s.ground&&s.speed>m.stall*1.17&&s.pitch>.075&&s.speed*Math.sin(s.pitch)>.45)s.ground=false;
     if(!s.ground){
+      s.afloat=false;
       const lift=(s.speed/m.stall)**2;
       s.stall=lift<1;
       // The lightweight biplane is trimmed for level powered cruise.
@@ -466,13 +491,21 @@
           s.x=x0+(x-x0)*(i-1)/n;s.y=y0+(y-y0)*(i-1)/n;s.z=z0+(z-z0)*(i-1)/n;
           impact(s,true);return s
         }
-        if(waterContact(s)){enterWater(s);return s}
+        if(waterContact(s)&&!s.afloat){
+          if(s.model==='aqua'&&s.vy>=-2.6&&Math.abs(s.bank)<.36&&s.pitch>=-.26&&s.pitch<=.48&&s.y<=clearance(s.model)+.001){
+            if(s.vy>0)continue;
+            Object.assign(s,{afloat:true,ground:true,y:clearance(s.model),vy:0,bank:0,pitch:0,rollRate:0,pitchRate:0,stall:false,
+              waterImpact:{x:s.x,z:s.z,at:s.elapsed,energy:Math.min(5,s.speed*.18-s.vy)}});
+            return s;
+          }
+          enterWater(s);return s
+        }
       }
     }
     if(!s.crashed&&(collision(s)||Math.hypot(s.x,s.z)>1500||s.y>350))impact(s,true);
     return s;
   }
   const observerEye=place=>place==='small'?smallHall.eye:place==='hall'?gliderHall.eye:[12,1.75,-65];
-  const game={valley,colors,ranges,validCopy,customize,outdoors,basis,trees,homes,hangars,lights,observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,groundHeight,floorY,windsock,configureWind,windInfo,smallHall,gliderHall};
+  const game={water,lake,valley,colors,ranges,validCopy,customize,outdoors,basis,trees,homes,hangars,lights,observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,groundHeight,floorY,windsock,configureWind,windInfo,smallHall,gliderHall};
   if(typeof module==='object')module.exports=game;else root.RCGame=game;
 })(globalThis);

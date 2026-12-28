@@ -46,6 +46,7 @@ function createEffects(volume,mute,readout,preferences,onChange){
 // Relative colour, pitch and pulse shape for five fictional electric models.
 const timbres={
  ruby:{top:143,decay:.78,imbalance:.18,whine:8.5},
+ aqua:{top:110,decay:.58,imbalance:.17,whine:6.7},
  glider:{top:83,decay:.56,imbalance:.13,whine:7.9},
  moth:{top:163,decay:.73,imbalance:.12,whine:9.2},
  breeze:{top:119,decay:.61,imbalance:.22,whine:7.3},

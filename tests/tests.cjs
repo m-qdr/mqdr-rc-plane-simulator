@@ -394,3 +394,38 @@ console.log('PASS: raised platform spawn, landing and falling off the deck into 
  const mast=Object.assign(g.initial('field','moth'),{x:g.windsock.x,z:g.windsock.z,y:2,ground:false});g.step(mast,{},0);assert.ok(mast.crashed);
 }
 console.log('PASS: smooth random wind vector, optional gusts, calm/indoor exclusion and windsock mast collision');
+
+{
+ const sea=(props={})=>Object.assign(g.initial('lake','aqua'),props);
+ const run=(s,n,input)=>{for(let i=0;i<n;i++)g.step(s,input,1/60);return s};
+ assert.ok(g.lake.depthAt(0,0)>6&&g.lake.depthAt(0,156)===0);
+ assert.equal(g.lake.depthAt(g.lake.riverBounds(47.34)[0],47.34),0);
+ for(const x of [0,84]){
+  const s=sea({x,afloat:x===0});
+  run(s,50,{throttle:.8});
+  assert.ok(s.ground&&s.speed>1&&s.afloat===(x===0));
+  run(s,110,{throttle:1,pitch:.55});
+  assert.ok(s.y>1&&!s.ground&&!s.afloat&&!s.crashed);
+  const landing=sea({x,afloat:false,ground:false,y:.3,speed:9,vy:-.65});
+  run(landing,40,{});
+  assert.ok(landing.ground&&!landing.crashed&&landing.afloat===(x===0));
+  run(landing,110,{throttle:1,pitch:.5});
+  assert.ok(!landing.ground&&!landing.crashed&&landing.y>1);
+ }
+ for(const sign of [1,-1]){
+  const s=sea({z:155-sign,heading:sign===1?0:Math.PI,afloat:sign===1,speed:4});
+  run(s,30,{throttle:.55});
+  assert.ok(s.ground&&!s.crashed&&s.afloat===(sign===-1));
+ }
+ for(const model of ['aqua','breeze']){
+  const hard=sea({model,y:.4,ground:false,afloat:false,vy:-9,speed:8});
+  run(hard,15,{});
+  assert.ok(hard.inWater&&hard.crashed&&!hard.afloat);
+  run(hard,500,{});
+  assert.ok(hard.finished);
+ }
+ const wet=sea({place:'china',z:-45,ground:false,afloat:false,y:.25,speed:8,vy:-.5});
+ run(wet,20,{});
+ assert.ok(wet.afloat&&!wet.crashed);
+ console.log('PASS: amphibian, taxi, shoreline, both takeoffs, landings, impact and river');
+}

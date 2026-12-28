@@ -685,7 +685,7 @@ function createScene(canvas){
      g.beginPath();g.lineWidth=.64;g.moveTo(b.x,b.z);g.lineTo(b.x-b.h*.34,b.z-b.h*.65);g.stroke();
     }
    }
-   const blocks=place==='china'?RCGame.valley.pagodas.map(p=>({...p,w:10,d:10})):place==='field'?RCGame.hangars:[...RCGame.buildings,...RCGame.homes];
+   const blocks=place==='lake'?[]:place==='china'?RCGame.valley.pagodas.map(p=>({...p,w:10,d:10})):place==='field'?RCGame.hangars:[...RCGame.buildings,...RCGame.homes];
    for(const {x,z,h,w,d} of blocks){
     const l=x-w/2,r=x+w/2,a=z-d/2,b=z+d/2,u=h*.5,v=h*1.17;
     g.beginPath();g.moveTo(l,b);g.lineTo(l-u,b-v);g.lineTo(l-u,a-v);
@@ -979,7 +979,7 @@ function createScene(canvas){
  const sprayBuffer=gl.createBuffer(),waterBuffer=gl.createBuffer(),splashBuffer=gl.createBuffer();
  let sprayCount=0,waterCount=0;
  function valleyGround(){
-  const V=RCGame.valley;
+  const V=RCGame.water(place);
   const land=0x5d8654,bed=0x998466;
   rect(0,0,-1750,6200,2700,land);rect(0,0,1750,6200,2700,land);
   function row(z){
@@ -995,6 +995,7 @@ function createScene(canvas){
    a=b;
   }
   // The raised wooden takeoff platform has a solid top and visible sides.
+  if(!V.platform)return;
   const P=V.platform;
   box(P.x,0,P.z,P.w,P.height,P.d,0x765034,0xb27b51,false);
  }
@@ -1008,7 +1009,7 @@ function createScene(canvas){
   // the fractional part of the river tag, computed once per static mesh.
   const spans=quality==='high'||quality==='ultra'?8:1;
   function banks(z){
-   const V=RCGame.valley,[l,r]=V.river(z);
+   const V=RCGame.water(place),[l,r]=V.river(z);
    if(spans===1)return [l,r].map((x,i)=>[x,0,z,i,V.crossDepth(.5,z)]);
    const nearby=V.falls.filter(f=>Math.abs(z-f.z+2)<.55*f.w);
    return Array.from({length:spans+1},(_,i)=>{
@@ -1026,10 +1027,10 @@ function createScene(canvas){
   }
   waterCount=upload(waterBuffer,gl.STATIC_DRAW);data=solids;
   const mist=[];
-  for(const fall of RCGame.valley.falls){
+  for(const fall of RCGame.water(place).falls){
    const {x,z,w}=fall;
    // Bend over the ledge and fan out at the plunge pool.
-   const point=(u,t)=>RCGame.valley.cascadePoint(fall,u,t);
+   const point=(u,t)=>RCGame.water(place).cascadePoint(fall,u,t);
    const n=quality==='low'?7:quality==='ultra'?24:16;
    for(let i=0;i<n;i++)for(let j=0;j<16;j++){
     const u=i/n,v=(i+1)/n,t=j/16,k=(j+1)/16;
@@ -1195,7 +1196,7 @@ function createScene(canvas){
  }
  function world(){
   const hall=place==='hall'||place==='small',city=place==='city';
-  if(place==='china')valleyGround();
+  if(RCGame.water(place))valleyGround();
   else rect(0,0,0,6200,6200,place==='hall'?0x82949e:hall?0xe5ac70:city?0x789688:0x91b967);
   groundCount=skyEnd=data.length/6;
   if(!hall){
@@ -1248,6 +1249,20 @@ function createScene(canvas){
    const ridge=k=>[310*Math.sin(k),20+9*Math.sin(k*17)+7*Math.cos(k*11),310*Math.cos(k)];
    const left=ridge(t),right=ridge(t+2*Math.PI/58);
    face(0x32685d,.83+.13*Math.cos(t*7),left,right,[right[0],0,right[2]],[left[0],0,left[2]]);
+  }
+  if(place==='lake'){
+   valleyWater();
+   for(const t of RCGame.trees.lake)tree(t);
+   // Dry runway and short strips at either end of the lake.
+   for(const [x,z,len] of [[84,0,245],[0,-195,72],[0,195,72]]){
+    rect(x,.004,z,16,len,0x546376);
+    for(const a of [-1,1]){
+     rect(x+a*7,.007,z,.22,len,0xffd26c);
+     for(let i=-4;i<=4;i++)rect(x+i*1.35,.007,z+a*(len/2-5),.65,6,0xfaf5de);
+    }
+    for(let d=-len/2+14;d<len/2-10;d+=10)rect(x,.007,z+d,.27,5,0xfaf5de);
+   }
+   return;
   }
   if(city){
    road();
@@ -1389,7 +1404,7 @@ function createScene(canvas){
    block(x,z,w,d,h);block(x,z,w*.6,d*.6,h+2);
   }
   if(RCGame.trees[place]){
-   for(const b of place==='city'?RCGame.homes:RCGame.hangars)block(b.x,b.z,b.w,b.d,b.h+b.rise);
+   for(const b of place==='lake'?[]:place==='city'?RCGame.homes:RCGame.hangars)block(b.x,b.z,b.w,b.d,b.h+b.rise);
    for(const t of RCGame.trees[place]){
     if(Math.abs(t.x-s.x)>8||Math.abs(t.z-s.z)>8||s.y>t.h+4)continue;
     block(t.x,t.z,t.trunk*2,t.trunk*2,t.h*.62);
@@ -1504,9 +1519,19 @@ function createScene(canvas){
    }
    if(moth)box(a*1.65,.08,0,.05,.7,.05,ink);
    tail(a);
+   if(s.model==='aqua'){
+    const x=a*.61;
+    for(const z of [-.48,.6])box(x,-.61,z,.055,.66,.075,ink);
+    oval(x,-.62,.02,.19,.19,1.4,paint,n);
+    box(x,-.57,0,.32,.05,2.12,white);
+    oval(x,-.71,.37,.21,.14,.14,ink,n);
+    oval(x,-.71,-.76,.17,.12,.12,ink,n);
+    box(a*(span-.04),.12,.02,.055,.28,.42,paint);
+   }else{
    box(a*.42,-.71,.42,.055,.65,.055,ink);
    oval(a*.42,-.69,.42,.095,.16,.16,ink,n);
    oval(a*.42,-.69,.42,.1,.077,.077,white,6);
+   }
    if(quality!=='low'){
     // Raised canopy sill and fuselage racing stripes.
     face(white,1,[a*.105,.015,-1.57],[a*.246,-.04,.89],[a*.246,.024,.89],[a*.105,.05,-1.57]);
@@ -1571,7 +1596,7 @@ function createScene(canvas){
   const event=s.waterImpact,age=event?s.elapsed-event.at:Infinity;
   if(age<0||age>2.7)return;
   const {x,z,energy}=event,fade=Math.max(0,1-age/2.7);
-  const [l,r]=RCGame.valley.riverBounds(z);
+  const [l,r]=RCGame.water(place).riverBounds(z);
   const radius=Math.min(Math.max(.12,.22+age*(.8+energy*.10)),Math.max(.15,Math.min(x-l,r-x)*.94));
   function quad(tag,a,b,c,d){for(const [v,u,w] of [[a,0,0],[b,1,0],[c,1,1],[a,0,0],[c,1,1],[d,0,1]])data.push(...v,tag,u,w)}
   quad(5,[x-radius,.023,z-radius],[x+radius,.023,z-radius],[x+radius,.023,z+radius],[x-radius,.023,z+radius]);
@@ -1580,7 +1605,7 @@ function createScene(canvas){
    const y=.035+age*(1.3+(i%6)*.18+energy*.10)-4.5*age*age;
    if(y<0)continue;
    const center=[x+Math.cos(a)*velocity*age,y,z+Math.sin(a)*velocity*age];
-   if(!RCGame.valley.waterAt(center[0],center[2]))continue;
+   if(!RCGame.water(place).waterAt(center[0],center[2]))continue;
    const size=(.021+energy*.0015)*(.59+.43*Math.cos(i*13))*(1-age*.3),point=(u,v)=>center.map((c,k)=>c+size*(u*cam.right[k]+v*(1.85-age)*cam.up[k]));
    quad(6,point(-1,-1),point(1,-1),point(1,1),point(-1,1));
   }
@@ -1660,7 +1685,7 @@ function createScene(canvas){
   // Ground and opaque solids own depth. Water is composited later.
   const shadow=plane(s,axes),total=upload(craft,gl.DYNAMIC_DRAW);
   gl.uniform1f(uniform('urban'),place==='city'?1:0);
-  gl.uniform1f(uniform('jade'),place==='china'?1:0);
+  gl.uniform1f(uniform('jade'),RCGame.water(place)?1:0);
   gl.uniform1f(uniform('weather'),RCGame.outdoors(place)?({cloud:1,rain:2,fog:3}[s.weather]||0):0);
   gl.uniform1f(uniform('ticks'),s.elapsed);
   gl.uniform1f(uniform('drift'),RCGame.windInfo(s).x*.65);
@@ -1668,7 +1693,7 @@ function createScene(canvas){
   gl.uniform1f(uniform('detail'),quality==='low'?0:quality==='ultra'?3:quality==='high'?2:1);
   gl.uniform1f(uniform('castEnabled'),shadows?1:0);
   gl.uniform1f(uniform('reflectionEnabled'),0);
-  const reflect=place==='china'&&(quality==='high'||quality==='ultra')&&eye[1]>0&&reflection(eye,cam,total,shadow);
+  const reflect=RCGame.water(place)&&(quality==='high'||quality==='ultra')&&eye[1]>0&&reflection(eye,cam,total,shadow);
   gl.uniform1f(uniform('reflectionEnabled'),reflect?1:0);
   gl.viewport(0,0,canvas.width,canvas.height);
   gl.clearColor(.44,.77,.94,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -1708,7 +1733,7 @@ function createScene(canvas){
   if(place==='field')windSock(s);
   gl.uniform1f(layer,3);
   if(!fpv)draw(craft,total-shadow,shadow);
-  if(place==='china'){
+  if(RCGame.water(place)){
    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
    gl.depthMask(false);gl.uniform1f(layer,1);draw(waterBuffer,waterCount);
    gl.uniform1f(layer,0);draw(sprayBuffer,sprayCount);splash(s,cam);

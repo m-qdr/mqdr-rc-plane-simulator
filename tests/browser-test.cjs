@@ -36,6 +36,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
    assert.ok(await ev("$('aux-pause').value==='+4'&&$('aux-reset').value==='b0'"));
    assert.deepEqual(errors,[]);console.log('PASS AUX');return;
   }
+  if(process.argv.includes('--lake-only')){await require('./lake.cjs')(ev);assert.deepEqual(errors,[]);return;}
   if(process.argv.includes('--wind-only')){
    const check=await ev(`(()=>{
     const select=(id,v)=>{$(id).value=v;$(id).dispatchEvent(new Event('change'))};
@@ -481,7 +482,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   assert.ok(await ev("!$('hangar').open&&sim.model==='ruby'&&sim.custom.paint===0x12ffee&&sim.custom.usage<1"));
   await cdp('Page.reload');await wait(1050);
   await ev("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]})");
-  assert.ok(await ev("sim.custom.paint===0x12ffee&&sim.custom.response>1&&$('model').options.length===6"));
+  assert.ok(await ev("sim.custom.paint===0x12ffee&&sim.custom.response>1&&$('model').options.length===7"));
   await clickUI('#start');
   await cdp('Input.dispatchKeyEvent',{type:'rawKeyDown',code:'KeyW',key:'w'});await wait(2000);
   await cdp('Input.dispatchKeyEvent',{type:'keyUp',code:'KeyW',key:'w'});
@@ -491,13 +492,13 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   await clickUI('#apply-copy');
   assert.ok(await ev("sim.custom.agility>G.models.ruby.agility"));
   await clickUI('#garage');await clickUI('#duplicate');
-  assert.equal(await ev("$('model').options.length"),7);
+  assert.equal(await ev("$('model').options.length"),8);
   await clickUI('#garage');await clickUI('#remove-copy');await clickUI('#keep');
-  assert.equal(await ev("$('model').options.length"),7);
+  assert.equal(await ev("$('model').options.length"),8);
   await clickUI('#remove-copy');await clickUI('#erase');
   await ev("$('model').selectedIndex=5;$('model').dispatchEvent(new Event('change'))");
   await clickUI('#garage');await clickUI('#remove-copy');await clickUI('#erase');
-  assert.ok(await ev("$('model').options.length===5&&$('model').value==='ruby'&&!sim.custom&&JSON.parse(localStorage.getItem(fleetKey)).length===0"));
+  assert.ok(await ev("$('model').options.length===6&&$('model').value==='ruby'&&!sim.custom&&JSON.parse(localStorage.getItem(fleetKey)).length===0"));
   await ev("$('model').value='breeze';$('model').dispatchEvent(new Event('change'));scrollTo(0,0)");
   assert.deepEqual(errors,[]);
   console.log('PASS Chrome: live preview, validation, persistence, custom flight, editing, copy and confirmed deletion');

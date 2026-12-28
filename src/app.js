@@ -379,7 +379,7 @@ function setup(){
 function controlHint(){
  $('touch-pitch-option').hidden=!touch.checked;
  $('touch-direction').textContent=invertTouch.checked?'Правый вниз поднимает нос.':'Правый вверх поднимает нос.';
- document.querySelector('.start p:last-of-type').textContent=(touch.checked?'Слева добавь газ, затем плавно '+(invertTouch.checked?'опусти':'подними')+' правый стик. ':'W — разгон, '+(invertKeys.checked?'↓':'↑')+' — поднять нос. ')+(sim.place==='china'?'Держись над рекой. Впереди между скалами откроется проход.':sim.place==='small'?'Зал 28 × 16 м, потолок 7 м. Выбери «Мяту» или «Рубин» и начинай поворот сразу после взлёта.':sim.place==='hall'?'Ангар 72 × 118 м. Попробуй «Планер» и начни разворот до ворот.':'Для поворота плавно накрени самолёт.');
+ document.querySelector('.start p:last-of-type').textContent=(touch.checked?'Слева добавь газ, затем плавно '+(invertTouch.checked?'опусти':'подними')+' правый стик. ':'W — разгон, '+(invertKeys.checked?'↓':'↑')+' — поднять нос. ')+(sim.place==='lake'?'«Чайка» стартует на воде, остальные модели — на восточной полосе.':sim.place==='china'?'Держись над рекой. Впереди между скалами откроется проход.':sim.place==='small'?'Зал 28 × 16 м, потолок 7 м. Выбери «Мяту» или «Рубин» и начинай поворот сразу после взлёта.':sim.place==='hall'?'Ангар 72 × 118 м. Попробуй «Планер» и начни разворот до ворот.':'Для поворота плавно накрени самолёт.');
 }
 $('place').onchange=$('model').onchange=()=>{setup();save()};
 $('clear-settings').onclick=()=>{
@@ -406,7 +406,7 @@ function draw(dt){
  const signature=[W,H,dpr,sim.place,sim.model,sim.x,sim.y,sim.z,sim.pitch,sim.bank,sim.heading,sim.spin,sim.custom?.paint,sim.weather,sim.wind,sim.windState?.dir,sim.windState?.speed,sim.elapsed,view].join('/');
  if(previous!==signature||running)render(sim,view,dt);
  previous=signature;
- if(running)$('game-state').textContent=sim.crashed?'Падение':!sim.battery?'АКБ разряжена':sim.ground?'На земле':sim.stall?'Малая скорость':'В полёте';
+ if(running)$('game-state').textContent=sim.crashed?'Падение':!sim.battery?'АКБ разряжена':sim.afloat?'На воде':sim.ground?'На земле':sim.stall?'Малая скорость':'В полёте';
 }
 function frame(t){if(last)adaptResolution(t-last);let dt=last?Math.min(.05,(t-last)/1000):0;last=t;pollDevices();let c=getControls(dt);if(running){const falling=sim.crashed;G.step(sim,c,dt);effects.update(sim,!falling&&sim.crashed,view);if(batteryStopped())pause('АКБ разряжена');else if(sim.finished)pause('Полёт окончен')}monitor(c);draw(dt);requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
