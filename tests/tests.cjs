@@ -429,3 +429,16 @@ console.log('PASS: smooth random wind vector, optional gusts, calm/indoor exclus
  assert.ok(wet.afloat&&!wet.crashed);
  console.log('PASS: amphibian, taxi, shoreline, both takeoffs, landings, impact and river');
 }
+for(const dt of [1/20,1/60]){
+ for(const sign of [1,-1]){
+  const x=57-sign*14*dt*.74;
+  const s=Object.assign(g.initial('lake','aqua'),{x,z:0,speed:14,heading:sign*Math.PI/2,afloat:sign===1});
+  g.step(s,{},dt);
+  assert.ok(Math.abs(s.x-x-sign*s.speed*dt)<1e-6&&s.afloat===(sign===-1)&&!s.waterImpact&&!s.crashed);
+ }
+}
+for(const vy of [-2.58,-2.65]){
+ const s=Object.assign(g.initial('lake','aqua'),{y:g.clearance('aqua')+.0001,ground:false,afloat:false,vy,speed:9,bank:.25});
+ g.step(s,{},.001);
+ assert.equal(s.crashed,vy < -2.6);assert.equal(s.afloat,!s.crashed);
+}

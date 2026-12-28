@@ -981,13 +981,14 @@ function createScene(canvas){
  function valleyGround(){
   const V=RCGame.water(place);
   const land=0x5d8654,bed=0x998466;
-  rect(0,0,-1750,6200,2700,land);rect(0,0,1750,6200,2700,land);
+  const limit=place==='lake'?155:400;
+  for(const side of [-1,1])rect(0,0,side*(3100+limit)/2,6200,3100-limit,land);
   function row(z){
    const [l,r]=V.river(z);
    return Array.from({length:9},(_,i)=>{const u=i/8;return [l+(r-l)*u,-V.crossDepth(u,z),z]});
   }
-  let a=row(-400);
-  for(let z=-399;z<=400;z++){
+  let a=row(-limit);
+  for(let z=1-limit;z<=limit;z++){
    const b=row(z);
    face(land,1,[-3100,0,z-1],a[0],b[0],[-3100,0,z]);
    face(land,1,a[8],[3100,0,z-1],[3100,0,z],b[8]);
@@ -1019,8 +1020,9 @@ function createScene(canvas){
     return [x,0,z,u,V.crossDepth(u,z),2+.4*boil];
    });
   }
-  let edge=banks(-400);
-  for(let z=-399;z<=400;z++){
+  const limit=place==='lake'?155:400;
+  let edge=banks(-limit);
+  for(let z=1-limit;z<=limit;z++){
    const next=banks(z);
    for(let i=0;i<spans;i++)strip(2,edge[i],edge[i+1],next[i+1],next[i]);
    edge=next;

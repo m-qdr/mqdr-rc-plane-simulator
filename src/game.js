@@ -292,10 +292,14 @@
       vy:obstacle?Math.min(-1,s.vy):Math.max(1.3,-s.vy*.32),
       rollRate:3+Math.abs(s.rollRate),pitchRate:-2.4});
   }
+  function wingReach(s){
+    // The amphibian's raised tips clear the water at a shallow bank.
+    const k=scale(s.model);
+    return Math.abs(Math.sin(s.bank))*models[s.model].span/2+(s.model==='aqua'?.09:.25)*k;
+  }
   function waterContact(s){
     if(!water(s.place)?.waterAt(s.x,s.z))return false;
-    const span=models[s.model].span/2;
-    return s.y<=Math.max(clearance(s.model),Math.abs(Math.sin(s.bank))*span+.25*scale(s.model));
+    return s.y<=Math.max(clearance(s.model),wingReach(s));
   }
   function enterWater(s){
     if(s.inWater)return;
@@ -407,7 +411,7 @@
     s.bank=Math.atan2(across(up),across(right));
   }
   function step(s,c,dt){
-    s.floorHit=0;
+    s.floorHit=0;s.waterHit=0;
     if(s.finished)return s;
     dt=clamp(finite(dt),0,.05);
     s.elapsed+=dt;
@@ -491,9 +495,10 @@
           s.x=x0+(x-x0)*(i-1)/n;s.y=y0+(y-y0)*(i-1)/n;s.z=z0+(z-z0)*(i-1)/n;
           impact(s,true);return s
         }
-        if(waterContact(s)&&!s.afloat){
-          if(s.model==='aqua'&&s.vy>=-2.6&&Math.abs(s.bank)<.36&&s.pitch>=-.26&&s.pitch<=.48&&s.y<=clearance(s.model)+.001){
+        if(waterContact(s)&&!(s.model==='aqua'&&s.ground)){
+          if(s.model==='aqua'&&s.vy>=-2.6&&Math.abs(s.bank)<.36&&s.pitch>=-.26&&s.pitch<=.48&&wingReach(s)<=clearance(s.model)){
             if(s.vy>0)continue;
+            s.waterHit=-s.vy;
             Object.assign(s,{afloat:true,ground:true,y:clearance(s.model),vy:0,bank:0,pitch:0,rollRate:0,pitchRate:0,stall:false,
               waterImpact:{x:s.x,z:s.z,at:s.elapsed,energy:Math.min(5,s.speed*.18-s.vy)}});
             return s;
