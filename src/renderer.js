@@ -106,21 +106,21 @@ function createScene(canvas){
      if(indoor>2.){
        vec2 cell=floor(p/6.);
        float slab=texture2D(grain,(mod(cell,256.)+.5)/256.).b;
-       float pores=texture2D(materials,p/7.).g;
+       float pores=texture2D(materials,p/5.2).g;
        vec2 q=p/6.;
        float joint=1.-smoothstep(.001,.006,min(abs(fract(q.x+.5)-.5),abs(fract(q.y+.5)-.5)));
-       c*=.94+.1*slab+nearFade*(.34*(pores-.5)-.13*joint);
+       c*=.94+.1*slab+nearFade*(.55*(pores-.5)-.16*joint+.11*(a.g-.5));
        float pane=abs(fract((p.y+p.x*.43)*.3)-.5);
        float mullion=1.-smoothstep(.005,.041,pane);
        c*=1.-mullion*.19*smoothstep(-12.,18.,p.x);
        float strip=1.-smoothstep(.01,.125,abs(fract((p.x-p.y*.05)/16.)-.5));
        c+=vec3(.14,.165,.18)*strip*(.55+extra*.45)*smoothstep(1.,9.,dist);
      }else if(indoor>.5||jade>.5&&c.r>c.g*1.19&&c.b<c.g){
-       float fibres=texture2D(materials,p*vec2(.18,.49)).b;
+       float fibres=texture2D(materials,p*vec2(.16,.33)).b;
        vec2 board=p*vec2(.39,4.);
        board.x+=floor(board.y)*.319;
        float wax=texture2D(grain,(floor(board)+.5)/256.).g;
-       c*=1.+nearFade*(.42*(fibres-.5)+.2*(wax-.5));
+       c*=1.+nearFade*(vec3(.46,.65,.83)*(fibres-.5)+vec3(.13,.22,.32)*(wax-.5));
        if(indoor>.5){
         float pane=abs(fract((p.y+.39*p.x)*.25)-.5);
         float glow=1.-smoothstep(.22,.34,pane);
@@ -130,20 +130,21 @@ function createScene(canvas){
         c*=.78+.22*smoothstep(0.,1.65,min(8.-abs(p.x),14.-abs(p.y)));
        }
      }else if(c.g>c.b*1.16&&c.g>c.r*.89){
-       float blade=texture2D(materials,p*.32).r;
-       float tuft=texture2D(materials,p*.134).r;
+       float blade=texture2D(materials,p*.25).r;
+       float tuft=texture2D(materials,mat2(.08,.06,-.06,.08)*p).r;
        float meadow=texture2D(grain,p*.032).r;
        float cut=.5+.5*sin((p.x+p.y*.28)*1.37);
-       c*=vec3(.79,.91,.87)*(.91+.14*cut+.19*(meadow-.5));
-       c+=vec3(.28,.21,.045)*smoothstep(.53,.76,meadow);
-       c*=1.+nearFade*(.84*(blade-.5)+(.32+.27*extra)*(tuft-.5));
+       // Cool damp hollows and sun-bleached seed heads on the higher patches.
+       c*=mix(vec3(.57,.79,.86),vec3(1.04,.95,.66),smoothstep(.24,.76,meadow))*(.92+.12*cut);
+       c+=vec3(.23,.15,.055)*smoothstep(.54,.81,meadow+.08*(a.r-.5));
+       c*=1.+nearFade*(1.01*(blade-.5)+(.55+.2*extra)*(tuft-.5));
      }else{
-       float aggregate=texture2D(materials,p/8.).g;
+       float aggregate=texture2D(materials,p/5.).g;
        float wear=texture2D(grain,p*vec2(.25,.032)).r;
        float track=abs(abs(p.x)-2.1);
        float lanes=(1.-smoothstep(.17,.62,track))*(1.-smoothstep(7.,8.,abs(p.x)));
        if(c.r<.43&&c.g<.49){
-        c*=.93+(.43+.24*extra)*(aggregate-.5)*nearFade+.24*(wear-.5)-.19*lanes;
+        c*=.94+(.68+.18*extra)*(aggregate-.5)*nearFade+.35*(wear-.5)-.15*lanes;
         float wet=weather==2.?.22:.035;
         c+=vec3(.68,.82,.98)*wet*smoothstep(.28,.75,wear);
        }else{
@@ -294,7 +295,7 @@ function createScene(canvas){
        if(mat<1.5){
          // Fluted roof tiles, a restrained highlight on their curved edges.
          float tile=texture2D(materials,p.xz*.14).a;
-         c*=1.+1.12*(tile-.5)*fine;
+         c*=1.+(1.23*(tile-.5)+.21*(texture2D(grain,p.xz*.08).r-.5))*fine;
          c+=vec3(.1,.15,.19)*smoothstep(.52,.81,tile)*fine;
        }else if(mat<2.5){
          vec2 pane=wall*vec2(.56,.52);
@@ -313,8 +314,9 @@ function createScene(canvas){
        }else if(mat<4.5){
          float leaf=texture2D(materials,(p.xz+vec2(.42,.79)*p.y)*.17).r;
          float volume=texture2D(grain,(p.xz+p.y)*.14).r;
-         c*=.71+.55*volume+fine*(leaf-.49)*.76;
-         c+=vec3(.15,.18,.03)*smoothstep(.55,.8,volume);
+         c*=mix(vec3(.47,.64,.76),vec3(1.19,1.12,.89),smoothstep(.24,.74,volume));
+         c*=1.+fine*(leaf-.49)*1.2;
+         c+=vec3(.22,.16,.025)*smoothstep(.55,.8,volume+.17*(leaf-.5));
        }else{
          float grit=texture2D(materials,wall*.14).g;
          vec2 seam=abs(fract(wall/vec2(2.5,2.5))-.5);
@@ -331,11 +333,22 @@ function createScene(canvas){
        c*=1.+(.22*(shade-.5)-.32*seam)*(1.-smoothstep(15.,65.,dist));
      }
      if(mat<.5&&jade>.5&&detail>.5&&tint.g>tint.r&&tint.b>tint.r&&p.y>1.&&dist<155.){
-       vec2 uv=vec2(p.x+p.z*.71,p.y*.36);
-       float strata=texture2D(grain,uv*.09).r;
-       float moss=texture2D(grain,uv*vec2(.055,.34)).g;
-       c*=.68+.68*strata;
-       c+=vec3(.11,.17,.035)*smoothstep(.48,.74,moss+.14*strata);
+       // Offset the beds and vertical weathering independently. No shared
+       // diagonal projection that stretches an entire cliff into stripes.
+       vec2 uv=p.xz+vec2(.31,-.19)*p.y;
+       vec3 rock=texture2D(grain,uv*.037).rgb;
+       vec2 cut=vec2(dot(p.xz,vec2(.4,.27)),p.y+.95*rock.r);
+       vec2 beds=texture2D(grain,cut*vec2(.045,.087)).rg;
+       float fissure=1.-smoothstep(.012,.09,abs(rock.g-.48));
+       float moss=smoothstep(.46,.72,rock.r+.22*(beds.r-.5));
+       c=mix(c*vec3(1.16,1.02,.97),c*vec3(.67,.95,.58),moss);
+       c*=.76+.43*beds.r+.39*(beds.g-.5)-.19*fissure+.22*(rock.b-.5);
+       c+=vec3(.17,.16,.09)*smoothstep(.56,.76,beds.r);
+     }
+     if(detail>1.5&&jade<.5&&indoor<.5&&length(p.xz)>280.){
+       vec2 crags=texture2D(grain,(p.xz+p.y*vec2(.45,-.3))*.013).rg;
+       c*=.77+.44*crags.r+.31*(crags.g-.5);
+       c+=vec3(.18,.19,.2)*smoothstep(68.,127.,p.y+45.*(crags.r-.5));
      }
      float light=clamp(.56+p.y*.028,.54,1.);
      c*=mix(vec3(.75,.83,.98),vec3(1.1,1.035,.94),light);
@@ -361,8 +374,8 @@ function createScene(canvas){
        c+=vec3(.145,.086,.033)*sunward*sunward*smoothstep(2.,60.,dist);
      }
      if(detail>1.5&&jade<.5){
-       mist=1.-exp(-max(0.,dist-12.)*.0035);
-       c+=vec3(.18,.09,.018)*pow(max(0.,dot(v,normalize(vec3(.42,.24,1.)))),12.)*smoothstep(6.,105.,dist);
+       mist=1.-exp(-max(0.,dist-12.)*(.00245+.00145*exp(-abs(p.y)*.06)));
+       c+=vec3(.12,.064,.023)*pow(max(0.,dot(v,normalize(vec3(.42,.24,1.)))),12.)*smoothstep(6.,105.,dist);
      }
      vec3 haze=mix(vec3(.61,.75,.87),vec3(1.,.83,.62),pow(max(0.,dot(v,normalize(vec3(.42,.24,1.)))),9.));
      if(jade>.5){
@@ -416,7 +429,10 @@ function createScene(canvas){
    const x=rnd()*size,y=rnd()*size,lean=8*rnd()-4;
    for(let i=-2;i<=2;i++){
     const h=4+rnd()*12;
-    stroke([[x,y],[x+i*1.8,y-h*.6],[x+lean+i*3,y-h]],.9+rnd(),Math.round(35+rnd()*197));
+    const width=.9+rnd(),tone=Math.round(35+rnd()*197);
+    const tip=[x+lean+i*3,y-h],mid=[x+i*1.8,y-h*.6];
+    stroke([[x,y],mid,tip],width,tone);
+    if(i===0)stroke([[x+.7,y-1],[mid[0]+.7,mid[1]],tip],.76,232);
    }
   }
   channel(0);
@@ -450,7 +466,8 @@ function createScene(canvas){
    rgba[k+2]=Math.max(0,128+grain+32*Math.sin(w*Math.PI/4)+17*Math.sin(w*Math.PI/1.6)+31*(rnd()-.5));
    // Staggered ceramic courses with bevelled edges and rounded flutes.
    const row=y>>5,t=(x+row*16)%32,b=y%32;
-   rgba[k+3]=Math.max(0,132+37*Math.cos(t*.19635)-75*(b<3)-42*(t<2)+34*(b>28)+18*(rnd()-.5));
+   const kiln=13*Math.sin((row*13+Math.floor(t/8)*4)*Math.PI/8);
+   rgba[k+3]=Math.max(0,132+kiln+37*Math.cos(t*.19635)-75*(b<3)-42*(t<2)+34*(b>28)+18*(rnd()-.5));
   }
   atlas=gl.createTexture();gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,atlas);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,size,size,0,gl.RGBA,gl.UNSIGNED_BYTE,rgba);

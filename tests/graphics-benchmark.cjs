@@ -12,6 +12,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   function cdp(method,params={}){return new Promise((resolve,reject)=>{let k=++id;pending.set(k,{resolve,reject});ws.send(JSON.stringify({id:k,method,params}))})}
   async function ev(expression){const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value}
   const pair=process.env.RC_PAIR && require('./material-pair.cjs');
+  const flightTest=!!pair||process.env.RC_FLIGHT==='1';
   const entry=pair?pair.fixture(root):process.env.RC_ENTRY;
   await cdp('Runtime.enable');await cdp('Page.enable');await cdp('Page.navigate',{url:pathToFileURL(path.resolve(entry||path.join(__dirname,'..','index.html'))).href});
   for(let i=0;i<40;i++){if(await ev('document.readyState==="complete" && !!window.RCGame'))break;await wait(100)}
@@ -55,7 +56,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
        raf.push(stamps.slice(1).map((t,i)=>t-stamps[i]));
       }
       const flight=[];
-      if(${!!pair}){
+      if(${flightTest}){
        for(let repeat=0;repeat<3;repeat++){
         const plane=structuredClone(sim),stamps=[];
         plane.speed=10;plane.throttle=.72;
@@ -73,7 +74,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
     assert.equal(report.error,0);assert.equal(report.playing,false);assert.equal(report.sound,false);
     const {screenshot,...metrics}=report;
     const stats=a=>{const b=a.flat().sort((x,y)=>x-y);return {median:+((b[(b.length-1)>>1]+b[b.length>>1])/2).toFixed(2),p95:+b[Math.ceil(b.length*.95)-1].toFixed(2)}};
-    const row={place,quality,variant,flightStats:pair?stats(metrics.flight):null,...metrics,readbackStats:stats(metrics.readback),rafStats:stats(metrics.raf)};
+    const row={place,quality,variant,flightStats:flightTest?stats(metrics.flight):null,...metrics,readbackStats:stats(metrics.readback),rafStats:stats(metrics.raf)};
     rows.push(row);console.log(place,quality,`${row.width}x${row.height}`,row.readbackStats,row.rafStats);
     if(pair&&variant==='B'){
      const a=rows.find(r=>r.place===place&&r.quality===quality);
