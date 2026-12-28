@@ -17,6 +17,28 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   assert.equal(await ev('isSecureContext'),true);
   // Isolate from any real HID device the host exposes on first activation.
   await ev("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});pollDevices();$('controller').value='';$('controller').dispatchEvent(new Event('change'))");
+  if(process.argv.includes('--platform-only')){
+   const check=await ev(`(()=>{
+    $('quality').value='high';$('quality').dispatchEvent(new Event('change'));
+    $('place').value='china';$('place').dispatchEvent(new Event('change'));
+    $('weather').value='clear';$('weather').dispatchEvent(new Event('change'));$('overlay').hidden=true;
+    const P=G.valley.platform,floor=G.clearance(sim.model)+P.height;
+    const spawn=sim.ground&&Math.abs(sim.y-floor)<1e-8;
+    render(sim,'chase',0);
+    const start=canvas.toDataURL('image/jpeg',.9).split(',')[1];
+    const takingOff=Object.assign(G.initial('china',sim.model),{z:P.z+P.d/2-.06,speed:5});
+    G.step(takingOff,{},.05);const unsupported=!takingOff.inWater&&!takingOff.ground;
+    for(let i=0;i<120&&!takingOff.inWater;i++)G.step(takingOff,{},1/60);
+    const gl=canvas.getContext('webgl');
+    Object.assign(sim,{x:6,z:-52,y:2,ground:false,heading:Math.PI,pitch:-.08,bank:0});
+    render(sim,'fpv',0);
+    return {spawn,unsupported,splash:takingOff.inWater&&takingOff.crashed,error:gl.getError(),start,edge:canvas.toDataURL('image/jpeg',.9).split(',')[1]};
+   })()`);
+   assert.ok(check.spawn&&check.unsupported&&check.splash&&check.error===0);
+   assert.ok(check.start.length>10000&&check.edge.length>10000&&check.start!==check.edge);
+   if(process.argv.includes('--save-platform'))for(const k of ['start','edge'])fs.writeFileSync('comparisons/platform-raised-'+k+'.jpg',Buffer.from(check[k],'base64'));
+   assert.deepEqual(errors,[]);console.log('PASS: raised platform in Chrome, spawn and actual water entry off the edge');return;
+  }
   if(process.argv.includes('--water-only')){
    const water=await ev(`(()=>{
     $('quality').value='high';$('quality').dispatchEvent(new Event('change'));

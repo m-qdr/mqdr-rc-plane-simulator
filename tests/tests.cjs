@@ -277,7 +277,10 @@ console.log('PASS: five immutable bases, custom traits, paint and invalid settin
  for(const b of v.canes)assert.ok(!v.waterAt(b.x,b.z));
  const s=g.initial('china');
  assert.ok(!v.waterAt(s.x,s.z));
- s.z=-48;g.step(s,{},.016);assert.ok(s.crashed);
+ assert.equal(s.y,g.clearance(s.model)+v.platform.height);
+ s.z=-48;g.step(s,{},.016);assert.ok(!s.ground&&!s.inWater);
+ for(let i=0;i<120&&!s.inWater;i++)g.step(s,{},1/60);
+ assert.ok(s.crashed&&s.inWater);
  for(const model of Object.keys(g.models)){
   const flight=g.initial('china',model);
   for(let i=0;i<350&&flight.ground&&!flight.crashed;i++)g.step(flight,{throttle:1,pitch:.6},1/60);
@@ -351,3 +354,20 @@ for(const [place,x,z,top] of [
  const runway=g.initial('china');assert.equal(v.depthAt(runway.x,runway.z),0);
 }
 console.log('PASS: closed roof and canopy wreck support, swept descent, river bathymetry, impact, buoyancy and drag');
+
+{
+ const p=g.valley.platform,s=g.initial('china','breeze');
+ assert.ok(p.height>0&&p.height<.5);
+ const floor=g.clearance(s.model)+p.height;
+ assert.equal(s.y,floor);
+ for(let i=0;i<60;i++)g.step(s,{},1/60);
+ assert.equal(s.y,floor);assert.ok(s.ground&&!s.crashed);
+ Object.assign(s,{ground:false,y:floor+.15,vy:-.8,speed:0});
+ for(let i=0;i<60&&!s.ground&&!s.crashed;i++)g.step(s,{},1/60);
+ assert.ok(s.ground&&!s.crashed);assert.equal(s.y,floor);
+ const roll=Object.assign(g.initial('china','breeze'),{z:p.z+p.d/2-.06,speed:5});
+ g.step(roll,{},.05);assert.ok(!roll.ground&&!roll.inWater&&!roll.crashed);
+ for(let i=0;i<120&&!roll.inWater;i++)g.step(roll,{},1/60);
+ assert.ok(roll.inWater&&roll.crashed);
+}
+console.log('PASS: raised platform spawn, landing and falling off the deck into the water');

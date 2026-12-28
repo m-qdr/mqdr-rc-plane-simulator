@@ -647,9 +647,9 @@ function createScene(canvas){
  // Ground decoration is painted in submission order on the same plane.
  const markings=gl.createBuffer();
  let decals=[],markCount,observerStart,observerEnd;
- function mark(x,z,w,d,color){
+ function mark(x,z,w,d,color,y=0){
   const solids=data;
-  data=decals;rect(x,0,z,w,d,color);data=solids;
+  data=decals;rect(x,y,z,w,d,color);data=solids;
  }
  // Flat-shaded rings for tapered trunks, canopy clusters and aircraft details.
  function oval(x,y,z,r,h,d,color,n=8){
@@ -994,8 +994,9 @@ function createScene(canvas){
    for(let i=0;i<8;i++)face(bed,.82+.18*Math.abs(i-3.5)/3.5,a[i],a[i+1],b[i+1],b[i]);
    a=b;
   }
-  // The takeoff platform is solid and hides the channel where it crosses it.
-  rect(0,0,-83,10,49,0xb27b51);
+  // The raised wooden takeoff platform has a solid top and visible sides.
+  const P=V.platform;
+  box(P.x,0,P.z,P.w,P.height,P.d,0x765034,0xb27b51,false);
  }
  function valleyWater(){
   const solids=data;
@@ -1187,9 +1188,10 @@ function createScene(canvas){
     }
    }
   }
-  mark(0,-83,10,49,0xb27b51);
-  for(let i=0;i<49;i++)mark(0,i-107,10,.045,0x825236);
-  for(const a of [-1,1])mark(a*4.6,-83,.16,49,0x703727);
+  const P=RCGame.valley.platform;
+  mark(P.x,P.z,P.w,P.d,0xb27b51,P.height);
+  for(let i=0;i<P.d;i++)mark(P.x,P.z-P.d/2+.5+i,P.w,.045,0x825236,P.height);
+  for(const a of [-1,1])mark(P.x+a*(P.w/2-.4),P.z,.16,P.d,0x703727,P.height);
  }
  function world(){
   const hall=place==='hall'||place==='small',city=place==='city';
@@ -1421,7 +1423,8 @@ function createScene(canvas){
   const ruby=s.model==='ruby',dart=s.model==='dart',moth=s.model==='moth';
   const paint=s.custom?.paint??parseInt(RCGame.colors[s.model].slice(1),16);
   const span=RCGame.models[s.model].half,k=RCGame.scale(s.model);
-  transform=(x,y,z)=>[s.x+k*(x*axes.right[0]+z*axes.forward[0])-.21*s.y,0,s.z+k*(x*axes.right[2]+z*axes.forward[2])];
+  const deck=RCGame.groundHeight(s.place,s.x,s.z);
+  transform=(x,y,z)=>[s.x+k*(x*axes.right[0]+z*axes.forward[0])-.21*(s.y-deck),deck,s.z+k*(x*axes.right[2]+z*axes.forward[2])];
   rect(0,0,0,glider?.17:.34,3,0x303d48);
   for(const a of [-1,1]){
    if(glider){

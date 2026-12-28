@@ -168,8 +168,12 @@
     const i=Math.floor(z),u=z-i,[a,b]=river(i),[c,d]=river(i+1);
     return [a+u*(c-a),b+u*(d-b)];
   }
+  const platform={x:0,z:-83,w:10,d:49,height:.35};
+  const platformAt=(x,z)=>Math.abs(x-platform.x)<=platform.w/2&&Math.abs(z-platform.z)<=platform.d/2;
+  const groundHeight=(place,x,z)=>place==='china'&&platformAt(x,z)?platform.height:0;
+  const floorY=s=>clearance(s.model)+groundHeight(s.place,s.x,s.z);
   function waterAt(x,z){
-    if(Math.abs(z)>400||Math.abs(x)<=5&&Math.abs(z+83)<=24.5)return false;
+    if(Math.abs(z)>400||platformAt(x,z))return false;
     const [a,b]=riverBounds(z);return x>a&&x<b;
   }
   // Cross section is shared by the rendered bed and crash physics. Shallow
@@ -183,10 +187,10 @@
   // Keep the rendered water sheet and its clearance tests on the same curve.
   const cascadePoint=({x,z,w,h,r},u,t)=>[x+(u-.5)*w*(.78+.37*t),h*(1-t),
     z+r*.54*Math.exp(-t*12)-t*1.25+.28*Math.sin(u*19+x),u,t];
-  const valley={cascadePoint,towers,spans,wallHit,peaks,pagodas,canes,falls,river,riverBounds,crossDepth,depthAt,waterAt,hit:valleyHit};
+  const valley={cascadePoint,towers,spans,wallHit,peaks,pagodas,canes,falls,river,riverBounds,crossDepth,depthAt,waterAt,platform,platformAt,hit:valleyHit};
   function outsideHit(s){
     const city=s.place==='city',r=models[s.model].span/2;
-    if(s.place==='china')return valleyHit(s.x,s.y,s.z,r);
+    if(s.place==='china')return valleyHit(s.x,s.y,s.z,r)||(platformAt(s.x,s.z)&&s.y<floorY(s)-1e-6);
     const near=(b,w=b.w,d=b.d)=>Math.abs(s.x-b.x)<w/2+r&&Math.abs(s.z-b.z)<d/2+r;
     if(s.y<.55+r&&lights.some(b=>near(b)))return true;
     if(city&&buildings.some(b=>near(b)&&(s.y<b.h+r||s.y<b.h+2+r&&near(b,b.w*.6,b.d*.6))))return true;
@@ -206,7 +210,7 @@
   }
   const outdoors=place=>place==='field'||place==='city'||place==='china';
   const initial=(place='field',model='breeze',mode='angle')=>({
-    place,model,mode,x:0,y:clearance(model),battery:100,finished:false,z:place==='small'?smallHall.start:place==='hall'?gliderHall.start:-85,heading:0,bank:0,pitch:0,
+    place,model,mode,x:0,y:clearance(model)+groundHeight(place,0,-85),battery:100,finished:false,z:place==='small'?smallHall.start:place==='hall'?gliderHall.start:-85,heading:0,bank:0,pitch:0,
     weather:"clear",wind:0,elapsed:0,inWater:false,waterImpact:null,surfaces:{roll:0,pitch:0,yaw:0},speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,yawRate:0,turn:0,vy:0,spin:0,stall:false
   });
   function collision(s){
@@ -264,7 +268,7 @@
   }
   function tumble(s,dt){
     if(s.inWater)return waterTumble(s,dt);
-    const floor=clearance(s.model);
+    const floor=floorY(s);
     const airborne=s.y>floor;
     s.timeDown+=dt;
     s.vy-=12*dt;
@@ -274,7 +278,10 @@
       // Resolve an already embedded spawn upward, then keep the wreck outside.
       if(outsideHit(s))for(let i=0;i<2000&&outsideHit(s);i++)s.y+=.12;
       roof=moveSolid(s,'y',s.vy*dt)&&s.vy<0;
-      if(roof){if(s.vy<-.9)s.floorHit=-s.vy;s.vy=s.vy< -1?-s.vy*.26:0}
+      if(roof){
+        if(s.vy<-.9)s.floorHit=-s.vy;s.vy=s.vy< -1?-s.vy*.26:0;
+        if(s.place==='china'&&platformAt(s.x,s.z)&&s.y-floor<.13)s.y=floor;
+      }
       if(waterContact(s)){enterWater(s);return s}
     }else s.y+=s.vy*dt;
     if(s.y<=floor){
@@ -383,6 +390,9 @@
       s.x+=s.wind*(.76+.14*Math.sin(s.elapsed*1.7))*dt;
     }
     s.z+=Math.cos(s.heading)*travel;
+    // Rolling off the raised deck leaves the aircraft unsupported: it must
+    // actually fall to the water surface instead of instantly splashing.
+    if(s.ground&&s.place==='china'&&(waterAt(s.x,s.z)||floorY(s)<y0-1e-6))s.ground=false;
     if(s.ground&&s.speed>m.stall*1.17&&s.pitch>.075&&s.speed*Math.sin(s.pitch)>.45)s.ground=false;
     if(!s.ground){
       const lift=(s.speed/m.stall)**2;
@@ -392,9 +402,9 @@
       const sink=(m.sink??.45)-trim+4*Math.max(0,1-lift)+3*(1-upright);
       follow('vy',s.speed*Math.sin(s.pitch)*Math.min(1,lift)-sink,3);
       s.y+=s.vy*dt;
-      if(!waterContact(s)&&s.y<=clearance(s.model)&&s.vy<=0){
+      if(!waterContact(s)&&s.y<=floorY(s)&&s.vy<=0){
         s.floorHit=-s.vy;
-        s.y=clearance(s.model);
+        s.y=floorY(s);
         if(s.vy < -2.6||Math.abs(s.bank)>.45||s.pitch<-.3||s.pitch>.48)impact(s,false);
         else Object.assign(s,{ground:true,vy:0,pitch:0,bank:0,rollRate:0,stall:false});
       }
@@ -415,6 +425,6 @@
     return s;
   }
   const observerEye=place=>place==='small'?smallHall.eye:place==='hall'?gliderHall.eye:[12,1.75,-65];
-  const game={valley,colors,ranges,validCopy,customize,outdoors,basis,trees,homes,hangars,lights,observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,smallHall,gliderHall};
+  const game={valley,colors,ranges,validCopy,customize,outdoors,basis,trees,homes,hangars,lights,observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,groundHeight,floorY,smallHall,gliderHall};
   if(typeof module==='object')module.exports=game;else root.RCGame=game;
 })(globalThis);
