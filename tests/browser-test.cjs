@@ -36,6 +36,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
    assert.ok(await ev("$('aux-pause').value==='+4'&&$('aux-reset').value==='b0'"));
    assert.deepEqual(errors,[]);console.log('PASS AUX');return;
   }
+  if(process.argv.includes('--missions-only')){await require('./mission-ui.cjs')(ev,cdp,wait);assert.deepEqual(errors,[]);return;}
   if(process.argv.includes('--lake-only')){await require('./lake.cjs')(ev);assert.deepEqual(errors,[]);return;}
   if(process.argv.includes('--wind-only')){
    const check=await ev(`(()=>{

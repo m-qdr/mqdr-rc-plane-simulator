@@ -1558,7 +1558,69 @@ function createScene(canvas){
  // Half-resolution planar reflection: mirrored camera draws the actual scene,
  // not a painted reflection. Offscreen render is used only for detailed China.
  let reflectionTarget;
- function reflection(eye,cam,total,shadow){
+ // One mesh per checkpoint state, shared by the camera and water reflection.
+ let gateBuffer,gateCourse,gateIndex,gateZone,gateCount;
+ function drawGates(s){
+  const m=s.mission;
+  if(!m)return;
+  if(gateCourse!==m.gates||gateIndex!==m.index||gateZone!==m.zone){
+   const saved=data;
+   data=[];
+   if(!gateBuffer)gateBuffer=gl.createBuffer();
+   for(const [i,{x,y,z,w,h}] of m.gates.entries()){
+    const current=i===m.index,past=i<m.index;
+    const color=current?0xff5625:past?0x279e86:0x477bd5;
+    const trim=current?0xffe343:past?0x83dac6:white;
+    const bottom=Math.max(.04,y-h/2),top=y+h/2;
+    const r=current?.16:.095,len=current?1.65:1.03;
+    for(const a of [-1,1]){
+     // Pole and pennant stay outside the scored aperture.
+     const X=x+a*(w/2+r/2);
+     box(X,0,z,r,bottom,r,ink);
+     box(X,bottom,z,r,top-bottom,r,color);
+     box(X,top,z,r,len,r,ink);
+     const p=(u,v)=>[X+a*(r/2+len*u),top+len*v,z+.15*Math.sin(5*u)];
+     for(const [l,b,c] of [[0,.13,trim],[.13,.88,color],[.88,1,trim]]){
+      face(c,1,p(l,.08+.36*l),p(b,.08+.36*b),p(b,1-.37*b),p(l,1-.37*l));
+     }
+     // Corner bars leave the centre open even when several gates line up.
+     for(const [Y,d] of [[top,1],[bottom,-1]]){
+      const width=Math.min(w*.2,len);
+      box(X-a*(width+r)/2,Y+(d<0?-r:0),z,width,r,r,trim);
+     }
+     if(current){
+      // Two inward chevrons read independently of the pole colour.
+      for(const b of [0,.46])for(const sign of [-1,1]){
+       const v=(u,t)=>[X+a*(u+b+.15),y+sign*t,z];
+       face(trim,1,v(0,0),v(.27,0),v(.74,.65),v(.47,.65));
+      }
+     }
+    }
+   }
+   if(m.zone){
+    const {x,z,w,d,water}=m.zone,y=water?.04:.025;
+    const color=m.index>=m.gates.length?0xffcf29:0xb1dcff;
+    const n=Math.ceil(d/3);
+    for(const a of [-1,1]){
+     const X=x+a*(w/2-.18),Z=z+a*(d/2-.18);
+     rect(x,y,Z,w,.36,color);
+     for(let i=0;i<n;i++){
+      const t=z-d/2+(i+.5)*d/n;
+      rect(X,y,t,.36,d/n*.6,i%2?white:color);
+     }
+     for(const b of [-1,1]){
+      const B=z+b*d/2;
+      box(X,0,B,.42,.55,.42,0xff5729);
+      box(X,.55,B,.42,.2,.42,white);
+     }
+    }
+   }
+   gateCount=upload(gateBuffer,gl.STATIC_DRAW);
+   data=saved;gateCourse=m.gates;gateIndex=m.index;gateZone=m.zone;
+  }
+  gl.uniform1f(layer,4);draw(gateBuffer,gateCount);gl.uniform1f(layer,0);
+ }
+ function reflection(eye,cam,total,shadow,s){
   const w=Math.min(1024,Math.max(1,Math.round(canvas.width*.5))),h=Math.min(1024,Math.max(1,Math.round(canvas.height*.5)));
   if(!reflectionTarget){
    const texture=gl.createTexture(),depth=gl.createRenderbuffer(),framebuffer=gl.createFramebuffer();
@@ -1587,6 +1649,7 @@ function createScene(canvas){
    xyz('eye',mirror(eye));for(const k in cam)xyz(k,mirror(cam[k]));
    gl.uniform1f(uniform('reflecting'),1);gl.uniform1f(layer,0);
    draw(terrain,count-skyEnd,skyEnd);draw(terrain,skyEnd-groundCount,groundCount);
+   drawGates(s);
    // Same mirrored basis and water clip as the cliffs, excluding the ground shadow.
    gl.uniform1f(layer,3);draw(craft,total-shadow,shadow);
    gl.uniform1f(uniform('reflecting'),0);
@@ -1695,7 +1758,7 @@ function createScene(canvas){
   gl.uniform1f(uniform('detail'),quality==='low'?0:quality==='ultra'?3:quality==='high'?2:1);
   gl.uniform1f(uniform('castEnabled'),shadows?1:0);
   gl.uniform1f(uniform('reflectionEnabled'),0);
-  const reflect=RCGame.water(place)&&(quality==='high'||quality==='ultra')&&eye[1]>0&&reflection(eye,cam,total,shadow);
+  const reflect=RCGame.water(place)&&(quality==='high'||quality==='ultra')&&eye[1]>0&&reflection(eye,cam,total,shadow,s);
   gl.uniform1f(uniform('reflectionEnabled'),reflect?1:0);
   gl.viewport(0,0,canvas.width,canvas.height);
   gl.clearColor(.44,.77,.94,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -1732,6 +1795,7 @@ function createScene(canvas){
   }else draw(terrain,count-skyEnd,skyEnd);
   // Opaque surfaces reject hidden sky fragments before cloud shading.
   if(skyEnd>groundCount)draw(terrain,skyEnd-groundCount,groundCount);
+  drawGates(s);
   if(place==='field')windSock(s);
   gl.uniform1f(layer,3);
   if(!fpv)draw(craft,total-shadow,shadow);

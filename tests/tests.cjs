@@ -442,3 +442,4 @@ for(const vy of [-2.58,-2.65]){
  g.step(s,{},.001);
  assert.equal(s.crashed,vy < -2.6);assert.equal(s.afloat,!s.crashed);
 }
+require('./missions.cjs')(g);

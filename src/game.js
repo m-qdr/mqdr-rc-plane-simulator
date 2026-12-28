@@ -511,6 +511,94 @@
     return s;
   }
   const observerEye=place=>place==='small'?smallHall.eye:place==='hall'?gliderHall.eye:[12,1.75,-65];
-  const game={water,lake,valley,colors,ranges,validCopy,customize,outdoors,basis,trees,homes,hangars,lights,observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,groundHeight,floorY,windsock,configureWind,windInfo,smallHall,gliderHall};
+  const missions=(()=>{
+    const gate=(x,y,z,w,h)=>({x,y,z,w,h});
+    const target=(z,w,d,water)=>({x:0,z,w,d,water});
+    const list=[
+      {id:'lift',title:'Первый взлёт',place:'field',model:'breeze',z:-85,par:5,
+       brief:'Разгони «Бриз», подними нос и пройди ворота на высоте 2–10 м.',
+       gates:[gate(0,6,-45,18,8)]},
+      {id:'land',title:'Мягкая посадка',place:'field',model:'breeze',z:-85,par:6,air:true,
+       brief:'Старт в воздухе. Пройди створ и мягко коснись размеченной полосы.',
+       gates:[gate(0,4,-62,16,6)],zone:target(-15,14,52,false)},
+      {id:'slalom',title:'Луговой слалом',place:'field',model:'breeze',z:-85,par:11,
+       brief:'После взлёта пройди четыре створа по порядку. Сместись вправо, влево и снова вправо.',
+       gates:[gate(0,4,-57,11,6),gate(4,4.5,-35,8,6),gate(-4,4.5,5,8,6),gate(5,5,45,8,6)]},
+      {id:'lagoon',title:'Лазурная бухта',place:'lake',model:'aqua',z:-85,par:15,
+       brief:'Взлети с воды, пройди три створа и приводнись в отмеченной зоне.',
+       gates:[gate(0,5,-45,16,8),gate(0,6,0,13,8),gate(0,5,35,12,8)],zone:target(85,18,48,true)},
+      {id:'shore',title:'На берег',place:'lake',model:'aqua',z:22,par:15,
+       brief:'Взлети с озера. После третьих ворот снижайся к сухой полосе за берегом.',
+       gates:[gate(0,5,62,13,7),gate(0,6,102,11,6),gate(0,5,137,10,6)],zone:target(193,13,50,false)},
+      {id:'launch',title:'С полосы на воду',place:'lake',model:'aqua',z:-223,par:15,
+       brief:'Старт с суши. Пройди четыре узких створа и мягко сядь на озеро.',
+       gates:[gate(0,5,-183,11,7),gate(0,6,-153,10,6),gate(0,6,-128,9,5),gate(0,5,-103,8,5)],zone:target(-52,11,38,true)}
+    ];
+    function start(s,id){
+      const task=list.find(t=>t.id===id);
+      if(!task)return;
+      const {model,place,z,gates,zone,air,par}=task;
+      const fresh=initial(place,model,'angle');
+      for(const k of Object.keys(s))delete s[k];
+      Object.assign(s,fresh,{x:0,z,afloat:!!water(place)?.waterAt(0,z)});
+      if(air)Object.assign(s,{y:5,speed:12,ground:false,throttle:.4});
+      s.mission={id,gates,zone:zone||null,par,index:0,penalty:0,status:'active',hint:task.brief,
+        score:0,clean:0,timePoints:0,airborne:!!air,landing:null};
+      return s;
+    }
+    function update(s,prev){
+      const m=s.mission;
+      if(!m||m.status!=='active')return;
+      const end=(hint,won=false)=>{
+        m.status=won?'won':'lost';m.hint=hint;
+        if(won){
+          m.clean=Math.max(0,700-m.penalty);
+          m.timePoints=Math.max(0,300-Math.ceil(Math.max(0,s.elapsed-m.par)*15));
+          m.score=m.clean+m.timePoints;
+        }
+      };
+      if(s.crashed||s.inWater)return end('Столкновение или жёсткая посадка');
+      if(s.elapsed>=90||!s.battery)return end('Время или заряд закончились');
+      if(!s.ground&&s.y>1)m.airborne=true;
+      // Sweep the model centre through each gate plane in flight order.
+      // Require both tips to clear the posts, including on a fast frame.
+      let gate=m.gates[m.index];
+      while(gate&&prev.z<gate.z&&s.z>=gate.z){
+        const t=(gate.z-prev.z)/(s.z-prev.z);
+        const dx=Math.abs(prev.x+t*(s.x-prev.x)-gate.x)+models[s.model].span/2;
+        const dy=Math.abs(prev.y+t*(s.y-prev.y)-gate.y);
+        if(!m.airborne||s.ground||dx>gate.w/2||dy>gate.h/2){
+          m.penalty+=120;
+          m.retry=true;
+          break;
+        }
+        if(dx>gate.w*.4||dy>gate.h*.4)m.penalty+=30;
+        m.retry=false;
+        gate=m.gates[++m.index];
+      }
+      if(gate&&prev.z>=gate.z&&s.z<gate.z)m.retry=false;
+      if(!gate&&!m.zone)return end('Трасса пройдена',true);
+      if(s.ground&&m.airborne){
+        if(gate)return end('Посадка до последнего створа');
+        const z=m.zone;
+        if(m.landing===null){
+          if(prev.ground)return end('Требуется касание после полёта');
+          if(Math.abs(s.x-z.x)>z.w/2||Math.abs(s.z-z.z)>z.d/2||!!s.afloat!==z.water)
+            return end('Касание вне посадочной зоны');
+          m.landing=s.elapsed;
+          m.penalty+=Math.round(Math.max(0,(s.floorHit||s.waterHit||-prev.vy)-1)*80+Math.abs(prev.bank)*100+Math.abs(s.x-z.x)*60/z.w);
+        }
+        if(s.elapsed-m.landing>=.6)return end(z.water?'Приводнение выполнено':'Посадка выполнена',true);
+        m.hint='Удерживай курс на пробеге';return;
+      }
+      if(m.landing!==null)return end('Повторный отрыв на пробеге');
+      if(gate)m.hint=m.retry?'Пропуск −120 · вернись за створ и пройди вперёд':
+        (m.airborne?'':'Взлети · ')+'Створ '+(m.index+1)+'/'+m.gates.length+' · '+Math.round(Math.hypot(gate.x-s.x,gate.z-s.z))+' м · высота '+gate.y+' м';
+      else if(s.z>m.zone.z+m.zone.d/2)return end('Перелёт посадочной зоны');
+      else m.hint=(m.zone.water?'Садись на воду':'Садись на полосу')+' · '+Math.round(Math.hypot(m.zone.x-s.x,m.zone.z-s.z))+' м';
+    }
+    return {list,start,update};
+  })();
+  const game={missions,water,lake,valley,colors,ranges,validCopy,customize,outdoors,basis,trees,homes,hangars,lights,observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,groundHeight,floorY,windsock,configureWind,windInfo,smallHall,gliderHall};
   if(typeof module==='object')module.exports=game;else root.RCGame=game;
 })(globalThis);

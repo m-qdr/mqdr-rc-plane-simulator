@@ -90,6 +90,61 @@ function selectedPlane(){
  if(c)plane.custom=G.customize(c);
  return plane;
 }
+const tasks=G.missions.list,recordsKey='rcfield-results-v1';
+const records={},storedRecords=readSetting(recordsKey);
+let freeChoice=null;
+tasks.forEach(({id,title},i)=>{
+ const n=storedRecords?.[id];
+ if(Number.isInteger(n)&&n>=0&&n<=1000)records[id]=n;
+ $('mission').add(new Option((i+1)+' · '+title,id));
+});
+function task(){return tasks.find(t=>t.id===$('mission').value)}
+function chooseTask(){
+ const t=task();
+ if(t&&!freeChoice)freeChoice={place:$('place').value,model:$('model').value,mode:$('mode').value};
+ for(const id of ['place','model','mode']){
+  $(id).disabled=!!t;
+  if(t)$(id).value=id==='mode'?'angle':t[id];
+  else if(freeChoice)$(id).value=freeChoice[id];
+ }
+ if(!t)freeChoice=null;
+ $('garage').disabled=!!t;
+ setup();
+}
+$('mission').onchange=chooseTask;
+$('next').onclick=()=>{$('mission').selectedIndex++;chooseTask()};
+$('exit-mission').onclick=()=>{$('mission').value='';chooseTask()};
+function missionInfo(){
+ const t=task(),m=sim.mission;
+ $('lesson').hidden=$('exit-mission').hidden=!t;
+ $('next').hidden=$('score').hidden=$('mission-hud').hidden=true;
+ if(!t)return;
+ const done=m.status!=='active',won=m.status==='won';
+ const record=records[t.id]??'—';
+ $('best').textContent='Рекорд '+record+' / 1000 · Пройдено '+Object.keys(records).length+' из '+tasks.length;
+ $('lesson-brief').textContent=t.brief;
+ document.querySelector('.eyebrow').textContent='МИССИЯ '+$('mission').selectedIndex+' / '+tasks.length+' · '+(t.place==='lake'?'ЧАЙКА':'БРИЗ');
+ document.querySelector('.start h2').textContent=done?(won?'Выполнено':'Неудача'):t.title;
+ document.querySelector('.start p:last-of-type').textContent=done?m.hint:t.brief+' Норматив '+t.par+' с.';
+ $('score').hidden=false;
+ $('score').textContent=done?(won?m.score+' / 1000 · Чистота '+m.clean+' + время '+m.timePoints:'0 / 1000')+' · '+sim.elapsed.toFixed(1)+' с · Рекорд '+record:'Рекорд '+record+' / 1000';
+ if(done)$('start').textContent='Повторить';
+ $('next').hidden=!won||t===tasks.at(-1);
+}
+function updateTask(prev){
+ const m=sim.mission;
+ G.missions.update(sim,prev);
+ if(m.status!=='active'){
+  if(m.status==='won'&&m.score>(records[m.id]??-1)){
+   records[m.id]=m.score;
+   try{localStorage.setItem(recordsKey,JSON.stringify(records))}catch{unavailable()}
+  }
+  pause(m.hint);return;
+ }
+ $('mission-hud').hidden=false;
+ $('mission-clock').textContent=sim.elapsed.toFixed(1)+' с / '+m.par+' с · '+m.index+'/'+m.gates.length+' · Штраф '+m.penalty;
+ $('objective').textContent=m.hint;
+}
 populateFleet();
 const preferences=loadSettings();
 let sim=selectedPlane(),input=preferences.axes,
@@ -146,6 +201,7 @@ function save(){
  const data={touchInvert:invertTouch.checked,touch:touch.checked,weather:$('weather').value,wind:$('wind').value,windGusts:$('wind-gusts').checked,quality:$('quality').value,shadows:$('shadows').checked,place:$('place').value,model:$('model').value,mode:$('mode').value,view,
   aux:aux.map(a=>a.value),axes:input,invert:invertKeys.checked,device:preferredId,level:Number($('volume').value),
   muted:$('mute').getAttribute('aria-pressed')==='true'};
+ if(freeChoice)Object.assign(data,freeChoice);
  try{localStorage.setItem(settingsKey,JSON.stringify(data))}catch{unavailable()}
 }
 function refreshPitch(){
@@ -230,10 +286,10 @@ window.addEventListener('gamepadconnected',pollDevices);window.addEventListener(
 const effects=createEffects($('volume'),$('mute'),$('level'),preferences,save);
 for(const id of ['volume','mute'])$(id).addEventListener('pointerup',()=>{if(running)requestAnimationFrame(()=>canvas.focus({preventScroll:true}))});
 function batteryStopped(){return sim.battery<=0&&sim.speed<=0&&sim.ground&&(!sim.crashed||sim.finished)}
-function pause(msg='Пауза'){running=false;clearSticks();effects.setActive(false);const empty=batteryStopped();$('flight-start').hidden=empty;$('battery-end').hidden=!empty;$('overlay').hidden=false;$('start').textContent=sim.finished?'Начать заново':'Продолжить';$('game-state').textContent=empty?'АКБ разряжена':msg;$('pause').textContent='▶';key.clear()}
-function play(){if(sim.finished||batteryStopped())reset();running=true;clearSticks();effects.setActive(true);last=0;$('overlay').hidden=true;$('pause').textContent='Ⅱ';$('game-state').textContent='В полёте';canvas.focus({preventScroll:true})}
+function pause(msg='Пауза'){running=false;clearSticks();effects.setActive(false);const empty=!sim.mission&&batteryStopped();$('flight-start').hidden=empty;$('battery-end').hidden=!empty;$('overlay').hidden=false;$('start').textContent=sim.finished?'Начать заново':'Продолжить';$('game-state').textContent=empty?'АКБ разряжена':msg;$('pause').textContent='▶';key.clear();missionInfo()}
+function play(){if((sim.mission&&sim.mission.status!=='active')||sim.finished||batteryStopped())reset();running=true;clearSticks();effects.setActive(true);last=0;$('overlay').hidden=true;$('pause').textContent='Ⅱ';$('game-state').textContent='В полёте';canvas.focus({preventScroll:true})}
 function atmosphere(){
- const outside=G.outdoors(sim.place);
+ const outside=!sim.mission&&G.outdoors(sim.place);
  $('outside').hidden=!outside;
  sim.weather=outside?$('weather').value:'clear';
  const level=outside?Number($('wind').value):0,strong=Math.abs(level)===2,gusts=strong&&$('wind-gusts').checked;
@@ -246,7 +302,7 @@ $('weather').onchange=$('wind').onchange=$('wind-gusts').onchange=()=>{
  atmosphere();save();
  if(running)canvas.focus({preventScroll:true});
 };
-function reset(){sim=selectedPlane();atmosphere();keyboardThrottle=0;pause('Готов к полёту');$('start').textContent='Начать полёт'}
+function reset(){sim=selectedPlane();if(task())G.missions.start(sim,task().id);atmosphere();keyboardThrottle=sim.throttle;pause('Готов к полёту');$('start').textContent='Начать полёт'}
 function camera(){
  view={chase:'fpv',fpv:'los',los:'chase'}[view];
  $('scene-camera').textContent=$('camera').textContent=views[view];save();
@@ -377,12 +433,14 @@ function setup(){
  controlHint();
 }
 function controlHint(){
+ if(sim.mission){if(!running)missionInfo();return}
  $('touch-pitch-option').hidden=!touch.checked;
  $('touch-direction').textContent=invertTouch.checked?'Правый вниз поднимает нос.':'Правый вверх поднимает нос.';
  document.querySelector('.start p:last-of-type').textContent=(touch.checked?'Слева добавь газ, затем плавно '+(invertTouch.checked?'опусти':'подними')+' правый стик. ':'W — разгон, '+(invertKeys.checked?'↓':'↑')+' — поднять нос. ')+(sim.place==='lake'?'«Чайка» стартует на воде, остальные модели — на восточной полосе.':sim.place==='china'?'Держись над рекой. Впереди между скалами откроется проход.':sim.place==='small'?'Зал 28 × 16 м, потолок 7 м. Выбери «Мяту» или «Рубин» и начинай поворот сразу после взлёта.':sim.place==='hall'?'Ангар 72 × 118 м. Попробуй «Планер» и начни разворот до ворот.':'Для поворота плавно накрени самолёт.');
 }
 $('place').onchange=$('model').onchange=()=>{setup();save()};
 $('clear-settings').onclick=()=>{
+ if(task())$('exit-mission').click();
  pause();
  aux.forEach(a=>a.value='');
  for(const id of ['place','model','mode','quality','weather','wind'])$(id).selectedIndex=0;
@@ -403,12 +461,26 @@ $('quality').onchange=$('shadows').onchange=()=>{
  if(running)canvas.focus({preventScroll:true});
 };
 function draw(dt){
- const signature=[W,H,dpr,sim.place,sim.model,sim.x,sim.y,sim.z,sim.pitch,sim.bank,sim.heading,sim.spin,sim.custom?.paint,sim.weather,sim.wind,sim.windState?.dir,sim.windState?.speed,sim.elapsed,view].join('/');
+ const signature=[sim.mission?.id,sim.mission?.index,W,H,dpr,sim.place,sim.model,sim.x,sim.y,sim.z,sim.pitch,sim.bank,sim.heading,sim.spin,sim.custom?.paint,sim.weather,sim.wind,sim.windState?.dir,sim.windState?.speed,sim.elapsed,view].join('/');
  if(previous!==signature||running)render(sim,view,dt);
  previous=signature;
  if(running)$('game-state').textContent=sim.crashed?'Падение':!sim.battery?'АКБ разряжена':sim.afloat?'На воде':sim.ground?'На земле':sim.stall?'Малая скорость':'В полёте';
 }
-function frame(t){if(last)adaptResolution(t-last);let dt=last?Math.min(.05,(t-last)/1000):0;last=t;pollDevices();let c=getControls(dt);if(running){const falling=sim.crashed;G.step(sim,c,dt);effects.update(sim,!falling&&sim.crashed,view);if(batteryStopped())pause('АКБ разряжена');else if(sim.finished)pause('Полёт окончен')}monitor(c);draw(dt);requestAnimationFrame(frame)}
+function frame(t){
+ if(last)adaptResolution(t-last);
+ const dt=last?Math.min(.05,(t-last)/1000):0;last=t;
+ pollDevices();const c=getControls(dt);
+ if(running){
+  const falling=sim.crashed;
+  const prev=sim.mission&&{x:sim.x,y:sim.y,z:sim.z,ground:sim.ground,afloat:sim.afloat,vy:sim.vy,bank:sim.bank};
+  G.step(sim,c,dt);
+  effects.update(sim,!falling&&sim.crashed,view);
+  if(prev)updateTask(prev);
+  else if(batteryStopped())pause('АКБ разряжена');
+  else if(sim.finished)pause('Полёт окончен');
+ }
+ monitor(c);draw(dt);requestAnimationFrame(frame);
+}
 requestAnimationFrame(frame);
 
 // Workshop drafts stay separate from the paused flight until saved.
