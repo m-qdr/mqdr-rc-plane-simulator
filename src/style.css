@@ -113,3 +113,16 @@ body:has(#releases[open]){overflow:hidden}
  .overlay:has(#score:not([hidden])){padding-top:86px}
  #flight-start:has(#score:not([hidden])) button{padding:5px 9px;min-height:34px}
 }
+
+/* Separate airspeed and signed ground travel without colliding with pause. */
+.hud{max-width:calc(100% - 78px)}
+.hud>div{min-width:0;padding:10px 12px;flex:1 1 auto}
+.hud small{white-space:nowrap;letter-spacing:.8px}
+.hud b#speed{color:var(--accent)}
+@media(max-width:550px){
+ .hud{left:10px;width:calc(100% - 74px);max-width:320px}
+ .hud>div{padding:5px 5px;flex:1 1 0;min-width:0}
+ .hud small{font-size:8px;letter-spacing:.25px}
+ .hud b{font-size:clamp(16px,5vw,22px);line-height:1.15}
+ .hud span{display:block;font-size:8px;line-height:1.25;margin:1px 0 0}
+}

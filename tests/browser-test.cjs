@@ -107,15 +107,15 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
      for(let i=0;i<899;i++)G.step(sim,{},1/60);
      const z=sim.z;G.step(sim,{},1/60);
      await frame();await frame();
-     speeds.push([sim.speed,(sim.z-z)*60,sim.groundSpeed,Number($('speed').textContent)]);
+     speeds.push([sim.speed,(sim.z-z)*60,sim.groundSpeed,Number($('speed').textContent),Number($('ground-speed').textContent)]);
     }
     select('model','breeze');
     return speeds;
    })()`);
    const [head,tail]=travel;
-   assert.ok(head[0]>6&&head[1]<0&&head[2]<0&&head[3]===0,JSON.stringify(head));
-   assert.ok(tail[2]>tail[0]&&tail[3]===Math.round(tail[2]*3.6),JSON.stringify(tail));
-   console.log('PASS ground HUD',travel);
+   assert.ok(head[0]>6&&head[1]<0&&head[2]<0&&head[3]===Math.round(head[0]*3.6)&&head[4]===Math.round(head[2]*3.6)&&head[4]<0,JSON.stringify(head));
+   assert.ok(tail[2]>tail[0]&&tail[3]===Math.round(tail[0]*3.6)&&tail[4]===Math.round(tail[2]*3.6),JSON.stringify(tail));
+   console.log('PASS airspeed and signed ground HUD',travel);
    const check=await ev(`(()=>{
     const select=(id,v)=>{$(id).value=v;$(id).dispatchEvent(new Event('change'))};
     select('place','field');select('weather','clear');select('wind','3');
@@ -147,6 +147,12 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
    await ev("$('place').value='field';$('place').dispatchEvent(new Event('change'))");
    await cdp('Emulation.setDeviceMetricsOverride',{width:360,height:620,deviceScaleFactor:1,mobile:true});
    assert.ok(await ev("$('wind-hud').checkVisibility()&&$('wind-hud').getBoundingClientRect().right<=360&&document.documentElement.scrollWidth<=360"));
+   for(const width of [320,360,390]){
+    await cdp('Emulation.setDeviceMetricsOverride',{width,height:620,deviceScaleFactor:1,mobile:true});await wait(100);
+    const layout=await ev(`(()=>{const h=document.querySelector('.hud').getBoundingClientRect(),p=$('pause').getBoundingClientRect(),w=$('wind-hud').getBoundingClientRect();return {hudRight:h.right,pauseLeft:p.left,hudBottom:h.bottom,windTop:w.top,cells:[...document.querySelectorAll('.hud>div')].map(e=>[e.scrollWidth,e.clientWidth]),scroll:document.documentElement.scrollWidth}})()`);
+    assert.ok(layout.hudRight<=layout.pauseLeft&&layout.hudBottom<=layout.windTop&&layout.cells.every(([s,c])=>s<=c+1)&&layout.scroll<=width,'mobile HUD '+width+': '+JSON.stringify(layout));
+   }
+   await cdp('Emulation.setDeviceMetricsOverride',{width:360,height:620,deviceScaleFactor:1,mobile:true});
    await cdp('Page.reload');await wait(800);
    assert.ok(await ev("$('wind-gusts').checked&&$('wind-variable').checked&&sim.windGusts&&sim.windVariable&&sim.wind===3&&!$('wind-hud').hidden"));
    await ev("(()=>{const d=JSON.parse(localStorage.getItem(settingsKey));delete d.windSchema;d.wind='-2';localStorage.setItem(settingsKey,JSON.stringify(d))})()");

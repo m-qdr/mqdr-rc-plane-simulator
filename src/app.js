@@ -415,7 +415,7 @@ function monitor(c){
  $('pitch-angle').textContent=Math.round(sim.pitch*180/Math.PI)+'°';
  $('battery').textContent=Math.ceil(sim.battery);
  $('battery').classList.toggle('low',sim.battery<=15);
- for(const k of Object.keys(input)){const el=document.querySelector('[data-axis="'+k+'"]');const v=c[k],i=el.querySelector('i');if(k==='throttle'){i.style.left='0%';i.style.width=100*v+'%'}else{i.style.left=(50+50*Math.min(0,v))+'%';i.style.width=Math.abs(v)*50+'%'}el.querySelector('.axis-text').textContent=Math.round(v*100)+'%'}$('speed').textContent=Math.round(Math.max(0,sim.groundSpeed)*3.6);$('height').textContent=Math.max(0,Math.round(sim.y-G.clearance(sim.model)));$('power').textContent=Math.round(c.throttle*100)}
+ for(const k of Object.keys(input)){const el=document.querySelector('[data-axis="'+k+'"]');const v=c[k],i=el.querySelector('i');if(k==='throttle'){i.style.left='0%';i.style.width=100*v+'%'}else{i.style.left=(50+50*Math.min(0,v))+'%';i.style.width=Math.abs(v)*50+'%'}el.querySelector('.axis-text').textContent=Math.round(v*100)+'%'}$('speed').textContent=Math.round(Math.max(0,sim.speed)*3.6);$('ground-speed').textContent=Math.round(sim.groundSpeed*3.6);$('height').textContent=Math.max(0,Math.round(sim.y-G.clearance(sim.model)));$('power').textContent=Math.round(c.throttle*100)}
 let W=0,H=0,dpr=1;
 let resolutionFactor=1,slowFrames=0,fastFrames=0;
 const qualityInfo=$('quality-info'),normalHint=qualityInfo.textContent;
