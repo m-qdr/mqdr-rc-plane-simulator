@@ -48,6 +48,8 @@ function loadSettings(){
    invert:readSetting(legacyKeys[2])};
   // v0.9 only recorded a keyboard flag. Never guess a joystick from false.
  }
+ // Migrate the old signed left/right strengths to the new unsigned scale.
+ if(data.windSchema!==2&&['-2','-1','0','1','2'].includes(data.wind))data.wind=String(Math.abs(Number(data.wind))===2?3:Math.abs(Number(data.wind)));
  for(const id of ['place','model','mode','quality','weather','wind']){
   const select=$(id);
   if(['weather','wind'].includes(id)&&!Array.from(select.options).some(o=>o.value===data[id])){
@@ -65,6 +67,7 @@ function loadSettings(){
  }
  $('shadows').checked=data.shadows!==false;
  $('wind-gusts').checked=data.windGusts===true;
+ $('wind-variable').checked=data.windVariable===true;
  invertKeys.checked=data.invert===true;
  $('touch-invert').checked=data.touchInvert===true;
  $('touch-mode').checked=typeof data.touch==='boolean'?data.touch:!data.device&&matchMedia('(pointer:coarse)').matches;
@@ -198,7 +201,7 @@ touch.onchange=()=>{
 let padUnavailable=false,preferredId=touch.checked?null:preferences.device,activeId=null;
 function save(){
  // Persist only explicit preferences. Flight state and Gamepad indices are transient.
- const data={touchInvert:invertTouch.checked,touch:touch.checked,weather:$('weather').value,wind:$('wind').value,windGusts:$('wind-gusts').checked,quality:$('quality').value,shadows:$('shadows').checked,place:$('place').value,model:$('model').value,mode:$('mode').value,view,
+ const data={touchInvert:invertTouch.checked,touch:touch.checked,weather:$('weather').value,wind:$('wind').value,windSchema:2,windGusts:$('wind-gusts').checked,windVariable:$('wind-variable').checked,quality:$('quality').value,shadows:$('shadows').checked,place:$('place').value,model:$('model').value,mode:$('mode').value,view,
   aux:aux.map(a=>a.value),axes:input,invert:invertKeys.checked,device:preferredId,level:Number($('volume').value),
   muted:$('mute').getAttribute('aria-pressed')==='true'};
  if(freeChoice)Object.assign(data,freeChoice);
@@ -292,13 +295,14 @@ function atmosphere(){
  const outside=!sim.mission&&G.outdoors(sim.place);
  $('outside').hidden=!outside;
  sim.weather=outside?$('weather').value:'clear';
- const level=outside?Number($('wind').value):0,strong=Math.abs(level)===2,gusts=strong&&$('wind-gusts').checked;
+ const level=outside?Number($('wind').value):0,strong=level===3,gusts=strong&&$('wind-gusts').checked,variable=level>0&&$('wind-variable').checked;
+ $('wind-variable-option').hidden=!level;$('wind-variable').disabled=!level;
  $('wind-gust-option').hidden=!strong;$('wind-gusts').disabled=!strong;
  $('wind-hud').hidden=!outside;
- if(!sim.windState||sim.wind!==level||sim.windGusts!==gusts)G.configureWind(sim,level,gusts,Math.floor(Math.random()*0x100000000));
+ if(!sim.windState||sim.wind!==level||sim.windGusts!==gusts||sim.windVariable!==variable)G.configureWind(sim,level,gusts,Math.floor(Math.random()*0x100000000),variable);
  renderWindHUD();
 }
-$('weather').onchange=$('wind').onchange=$('wind-gusts').onchange=()=>{
+$('weather').onchange=$('wind').onchange=$('wind-gusts').onchange=$('wind-variable').onchange=()=>{
  atmosphere();save();
  if(running)canvas.focus({preventScroll:true});
 };
@@ -444,7 +448,7 @@ $('clear-settings').onclick=()=>{
  pause();
  aux.forEach(a=>a.value='');
  for(const id of ['place','model','mode','quality','weather','wind'])$(id).selectedIndex=0;
- $('shadows').checked=true;$('wind-gusts').checked=false;resize();previous='';
+ $('shadows').checked=true;$('wind-gusts').checked=false;$('wind-variable').checked=false;resize();previous='';
  view='chase';padIndex=activeId=preferredId=null;deviceSignature=null;
  touch.checked=false;invertTouch.checked=false;invertKeys.checked=false;input=G.defaults();effects.reset();
  buildAxes();pollDevices();setup();

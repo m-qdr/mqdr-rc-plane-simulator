@@ -231,55 +231,64 @@
     return false;
   }
   const outdoors=place=>place==='lake'||place==='field'||place==='city'||place==='china';
-  // Wind is a horizontal world-space vector; +Z is the north of the map.
-  // The signed choice is retained for existing saved preferences and sets
-  // the initial direction, while the actual heading walks continuously.
+  // Wind is a horizontal world-space vector; +Z is north. Direction is
+  // selected once per flight unless the optional gradual veering is enabled.
   const windsock={x:12.8,z:-60,height:3.3,radius:.075,length:1.55};
-  const angleDelta=(from,to)=>Math.atan2(Math.sin(to-from),Math.cos(to-from));
   function windRandom(w){w.seed=(Math.imul(w.seed,1664525)+1013904223)>>>0;return w.seed/4294967296}
-  const baseWind=level=>Math.abs(level)===2?3.8:Math.abs(level)===1?1.5:0;
-  function configureWind(s,level,gusts=false,seed=0x5ca1ab1e){
-    const choice=[-2,-1,0,1,2].includes(level)&&outdoors(s.place)?level:0;
-    const dir=choice<0?-Math.PI/2:Math.PI/2,base=baseWind(choice);
-    s.wind=choice;s.windGusts=Math.abs(choice)===2&&!!gusts;
-    s.windState={level:choice,gusts:s.windGusts,seed:seed>>>0,dir,target:dir,change:3.5,gustWait:3.5,gustTime:0,gustDuration:0,gustPower:0,speed:base,gusting:false};
-    const w=s.windState;w.change=3+windRandom(w)*4;w.gustWait=3.5+windRandom(w)*3;
+  const baseWind=level=>[0,1.5,3.8,7.5][level]??0;
+  function configureWind(s,level,gusts=false,seed=0x5ca1ab1e,variable=false){
+    const choice=[0,1,2,3].includes(level)&&outdoors(s.place)?level:0;
+    const previous=s.windState, base=baseWind(choice);
+    s.wind=choice;s.windGusts=choice===3&&!!gusts;s.windVariable=choice>0&&!!variable;
+    const w=s.windState={level:choice,gusts:s.windGusts,variable:s.windVariable,seed:seed>>>0,dir:0,target:0,turnFrom:0,turnTime:0,turnDuration:0,change:0,gustWait:0,gustTime:0,gustDuration:0,gustPower:0,speed:base,gusting:false};
+    w.dir=previous?.level?previous.dir:(windRandom(w)*2-1)*Math.PI;
+    w.turnFrom=w.target=w.dir;
+    w.change=3+windRandom(w)*5;w.gustWait=3.5+windRandom(w)*4;
+    // Toggling direction must not interrupt an active gust or its envelope.
+    if(previous?.level===choice&&previous.gusts&&w.gusts){
+      for(const key of ['gustWait','gustTime','gustDuration','gustPower','speed','gusting'])w[key]=previous[key];
+    }
     return w;
   }
   function windInfo(s){
-    if(!outdoors(s.place)||!s.wind)return {speed:0,dir:0,x:0,z:0,gusting:false};
-    const w=s.windState?.level===s.wind?s.windState:null,dir=w?.dir??(s.wind<0?-Math.PI/2:Math.PI/2),speed=w?.speed??baseWind(s.wind);
+    if(!outdoors(s.place)||!baseWind(s.wind))return {speed:0,dir:0,x:0,z:0,gusting:false};
+    const w=s.windState?.level===s.wind?s.windState:null,dir=w?.dir??0,speed=w?.speed??baseWind(s.wind);
     return {speed,dir,x:Math.sin(dir)*speed,z:Math.cos(dir)*speed,gusting:!!w?.gusting};
   }
   function updateWind(s,dt){
     if(!outdoors(s.place)){if(s.wind||s.windState?.level)configureWind(s,0);return}
     let w=s.windState;
-    if(!w||w.level!==s.wind||w.gusts!==!!s.windGusts)w=configureWind(s,s.wind,s.windGusts);
+    if(!w||w.level!==s.wind||w.gusts!==!!s.windGusts||w.variable!==!!s.windVariable)w=configureWind(s,s.wind,s.windGusts,undefined,s.windVariable);
     if(!w.level)return;
-    w.change-=dt;
-    if(w.change<=0){
-      // A random walk, not a snap or a repeating sinusoidal left/right flip.
-      w.target+=((windRandom(w)<.5?-1:1)*(.36+windRandom(w)*1.13));
-      w.change=4+windRandom(w)*5;
+    if(w.variable){
+      if(w.turnDuration>0){
+        w.turnTime=Math.min(w.turnDuration,w.turnTime+dt);
+        const t=w.turnTime/w.turnDuration,ease=.5-.5*Math.cos(Math.PI*t);
+        w.dir=w.turnFrom+(w.target-w.turnFrom)*ease;
+        if(t===1){w.turnDuration=0;w.change=2+windRandom(w)*5}
+      }else if((w.change-=dt)<=0){
+        // Ease in and out over 12–20 seconds; no angular jump or reversal.
+        w.turnFrom=w.dir;w.target=w.dir+(windRandom(w)<.5?-1:1)*(.52+windRandom(w)*1.22);
+        w.turnTime=0;w.turnDuration=12+windRandom(w)*8;
+      }
     }
-    w.dir+=angleDelta(w.dir,w.target)*(1-Math.exp(-dt*.42));
     let extra=0;
     if(w.gusts){
       if(w.gustDuration>0){
         w.gustTime+=dt;
-        if(w.gustTime>=w.gustDuration){w.gustDuration=0;w.gustWait=4+windRandom(w)*6}
+        if(w.gustTime>=w.gustDuration){w.gustDuration=0;w.gustWait=4+windRandom(w)*8}
         else extra=w.gustPower*Math.sin(Math.PI*w.gustTime/w.gustDuration)**2;
       }else if((w.gustWait-=dt)<=0){
-        w.gustTime=0;w.gustDuration=1.6+windRandom(w)*2.1;w.gustPower=1.5+windRandom(w)*2.1;
-        w.target+=(windRandom(w)-.5)*.8;
+        w.gustTime=0;w.gustDuration=3+windRandom(w)*3;
+        w.gustPower=2+windRandom(w)*(20-baseWind(w.level)-2);
       }
     }
     w.gusting=extra>.15;
-    w.speed=baseWind(w.level)+extra;
+    w.speed=Math.min(20,baseWind(w.level)+extra);
   }
   const initial=(place='field',model='breeze',mode='angle')=>({
     place,model,mode,x:place==='lake'&&model!=='aqua'?84:0,afloat:place==='lake'&&model==='aqua',y:clearance(model)+groundHeight(place,0,-85),battery:100,finished:false,z:place==='small'?smallHall.start:place==='hall'?gliderHall.start:-85,heading:0,bank:0,pitch:0,
-    weather:"clear",wind:0,windGusts:false,windState:null,elapsed:0,inWater:false,waterImpact:null,surfaces:{roll:0,pitch:0,yaw:0},speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,yawRate:0,turn:0,vy:0,spin:0,stall:false
+    weather:"clear",wind:0,windGusts:false,windVariable:false,windState:null,elapsed:0,inWater:false,waterImpact:null,surfaces:{roll:0,pitch:0,yaw:0},speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,yawRate:0,turn:0,vy:0,spin:0,stall:false
   });
   function collision(s){
     if(s.place==='small'||s.place==='hall')return confineRoom(s);

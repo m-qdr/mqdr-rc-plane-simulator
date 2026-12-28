@@ -231,12 +231,14 @@ for(const model of Object.keys(g.models)){
  assert.ok(Math.abs(s.surfaces.roll)<1e-6);
 }
 for(const place of ['field','city','china','hall','small']){
- const drift=wind=>{
-  const s=Object.assign(g.initial(place),{wind,ground:false,y:3,speed:10});
+ const drift=dir=>{
+  const s=Object.assign(g.initial(place),{ground:false,y:3,speed:10});
+  g.configureWind(s,dir===0?0:1,false,123);
+  s.windState.dir=dir;
   g.step(s,{},.05);return s.x;
  };
  assert.equal(drift(0),0);
- assert.equal(drift(1)>0&&drift(-1)<0,['field','city','china'].includes(place));
+ assert.equal(drift(Math.PI/2)>0&&drift(-Math.PI/2)<0,['field','city','china'].includes(place));
 }
 for(const base of Object.keys(g.models)){
  const copy={base,name:'Тест',color:'#abcd01',weight:100,thrust:100,capacity:100,drain:100,agility:100};
@@ -373,23 +375,32 @@ console.log('PASS: closed roof and canopy wreck support, swept descent, river ba
 console.log('PASS: raised platform spawn, landing and falling off the deck into the water');
 
 {
- const s=g.initial('field');g.configureWind(s,2,true,8347);
- let previous=g.windInfo(s),turn=0,maxSpeed=0,gustCount=0;
- for(let i=0;i<1200;i++){
+ const s=g.initial('field');g.configureWind(s,3,true,8347,true);
+ let previous=g.windInfo(s),turn=0,maxSpeed=0,gustCount=0,peaks=new Set();
+ for(let i=0;i<6000;i++){
   g.step(s,{},.05);const w=g.windInfo(s);
-  assert.ok(Math.abs(Math.atan2(Math.sin(w.dir-previous.dir),Math.cos(w.dir-previous.dir)))<.07,'smooth direction');
-  assert.ok(Math.abs(w.speed-previous.speed)<.5,'smooth gust envelope');
+  const delta=Math.abs(Math.atan2(Math.sin(w.dir-previous.dir),Math.cos(w.dir-previous.dir)));
+  assert.ok(delta<.012,'smooth direction');
+  assert.ok(Math.abs(w.speed-previous.speed)<.66,'smooth gust envelope');
   assert.ok(Math.abs(Math.hypot(w.x,w.z)-w.speed)<1e-8);
-  turn+=Math.abs(w.dir-previous.dir);maxSpeed=Math.max(maxSpeed,w.speed);gustCount+=w.gusting;previous=w;
+  assert.ok(w.speed<=20&&w.speed>=7.5);
+  if(s.windState.gustDuration)peaks.add(s.windState.gustPower);
+  turn+=delta;maxSpeed=Math.max(maxSpeed,w.speed);gustCount+=w.gusting;previous=w;
  }
- assert.ok(turn>2&&maxSpeed>5&&maxSpeed<7.5&&gustCount>0);
- for(const [level,gusts,speed] of [[1,true,1.5],[-2,false,3.8],[0,true,0]]){
-  g.configureWind(s,level,gusts,123);
-  for(let i=0;i<800;i++){g.step(s,{},.05);const w=g.windInfo(s);assert.equal(w.speed,speed);assert.ok(!w.gusting)}
+ assert.ok(turn>2&&maxSpeed>18&&maxSpeed<=20&&gustCount>0&&peaks.size>5);
+ for(const [level,gusts,speed] of [[1,true,1.5],[2,true,3.8],[3,false,7.5],[0,true,0]]){
+  g.configureWind(s,level,gusts,123,false);const dir=g.windInfo(s).dir;
+  for(let i=0;i<800;i++){g.step(s,{},.05);const w=g.windInfo(s);assert.equal(w.speed,speed);assert.equal(w.dir,dir);assert.ok(!w.gusting)}
  }
- const indoor=g.initial('hall');g.configureWind(indoor,2,true,1);assert.deepEqual(g.windInfo(indoor),{speed:0,dir:0,x:0,z:0,gusting:false});
+ const fixed=g.initial('field');g.configureWind(fixed,3,true,8347,false);const dir=g.windInfo(fixed).dir;
+ for(let i=0;i<1200;i++){g.step(fixed,{},.05);assert.equal(g.windInfo(fixed).dir,dir)}
+ g.configureWind(fixed,3,true,23,true);assert.equal(g.windInfo(fixed).dir,dir);
+ for(let i=0;i<800;i++)g.step(fixed,{},.05);const changed=g.windInfo(fixed).dir;assert.notEqual(changed,dir);
+ g.configureWind(fixed,3,true,12,false);assert.equal(g.windInfo(fixed).dir,changed);
+ for(let i=0;i<400;i++){g.step(fixed,{},.05);assert.equal(g.windInfo(fixed).dir,changed)}
+ const indoor=g.initial('hall');g.configureWind(indoor,3,true,1,true);assert.deepEqual(g.windInfo(indoor),{speed:0,dir:0,x:0,z:0,gusting:false});
  const a=Object.assign(g.initial('field'),{ground:false,y:70,speed:14}),b={...a,surfaces:{...a.surfaces}};
- g.configureWind(a,2,false,1);a.windState.dir=a.windState.target=0;g.configureWind(b,0);
+ g.configureWind(a,2,false,1);a.windState.dir=0;g.configureWind(b,0);
  g.step(a,{},.05);g.step(b,{},.05);assert.ok(Math.abs(a.x-b.x)<1e-8&&Math.abs(a.z-b.z-.19)<1e-8);
  const mast=Object.assign(g.initial('field','moth'),{x:g.windsock.x,z:g.windsock.z,y:2,ground:false});g.step(mast,{},0);assert.ok(mast.crashed);
 }
