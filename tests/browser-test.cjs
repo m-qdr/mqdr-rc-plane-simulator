@@ -33,9 +33,25 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
     const reflected=gl.getUniform(p,gl.getUniformLocation(p,'reflectionEnabled'));
     const saved=sim.waterImpact;sim.waterImpact=null;render(sim,'chase',0);
     const withoutSplash=canvas.toDataURL('image/jpeg',.9);sim.waterImpact=saved;
-    return {hit:true,depth:G.valley.depthAt(sim.x,sim.z),reflected,visible:withSplash!==withoutSplash,error:gl.getError(),screenshot:withSplash.split(',')[1]};
+    const late={...sim,elapsed:saved.at+2.71};
+    render(late,'chase',0);const faded=canvas.toDataURL();
+    render({...late,waterImpact:null},'chase',0);
+    const settled=faded===canvas.toDataURL();
+    const low={...sim,x:-2,y:.24,z:-45,heading:0,pitch:0,bank:0,ground:false,inWater:false,crashed:false,waterImpact:null};
+    render(low,'chase',0);const full=canvas.toDataURL();
+    // Isolate only the reflected aircraft. Leave the main view unchanged.
+    const draw=gl.drawArrays,layer=gl.getUniformLocation(p,'layer');
+    try{
+     gl.drawArrays=function(...args){
+      if(gl.getParameter(gl.FRAMEBUFFER_BINDING)&&gl.getUniform(p,layer)===3)return;
+      return draw.apply(gl,args);
+     };
+     render({...low},'chase',0);
+    }finally{gl.drawArrays=draw}
+    const aircraft=full!==canvas.toDataURL();
+    return {hit:true,settled,aircraft,depth:G.valley.depthAt(sim.x,sim.z),reflected,visible:withSplash!==withoutSplash,error:gl.getError(),screenshot:withSplash.split(',')[1]};
    })()`);
-   assert.ok(water.hit&&water.depth>2&&water.reflected===1&&water.visible&&water.error===0,JSON.stringify({...water,screenshot:undefined}));
+   assert.ok(water.hit&&water.aircraft&&water.settled&&water.depth>2&&water.reflected===1&&water.visible&&water.error===0,JSON.stringify({...water,screenshot:undefined}));
    if(process.argv.includes('--save-water'))fs.writeFileSync('comparisons/water-impact.jpg',Buffer.from(water.screenshot,'base64'));
    await ev("for(let i=0;i<480&&!sim.finished;i++)G.step(sim,{},1/60);render(sim,'chase',0)");
    assert.ok(await ev("sim.inWater&&sim.finished&&sim.speed===0&&Math.abs(sim.y)<.2&&canvas.getContext('webgl').getError()===0"));

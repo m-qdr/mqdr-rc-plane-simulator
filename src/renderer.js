@@ -206,14 +206,18 @@ function createScene(canvas){
        float d=length(uv*2.-1.);
        gl_FragColor=vec4(.8,.96,1.,splashFade*(1.-smoothstep(.26,1.,d))*.82);return;
      }else if(tint.r>4.5){
-       float d=length(uv*2.-1.);
-       float ring=1.-smoothstep(.035,.095,abs(d-.8));
-       float inner=1.-smoothstep(.028,.075,abs(d-.47));
-       gl_FragColor=vec4(.82,.98,1.,splashFade*(.74*ring+.32*inner));return;
+       vec2 q=uv*2.-1.;
+       vec3 spray=texture2D(grain,q*.51+p.xz*.39+vec2(.0,ticks*.18)).rgb;
+       float d=length(q)+.26*(spray.r-.5)+.08*spray.g;
+       float wake=1.-smoothstep(.02,.16,abs(d-.76));
+       float froth=(1.-smoothstep(.15,.73,d))*.85+wake;
+       float bubbles=smoothstep(.28,.73,spray.g+.26*spray.r);
+       vec3 tintFoam=mix(vec3(.06,.31,.34),vec3(.88,.97,.93),bubbles);
+       gl_FragColor=vec4(tintFoam,splashFade*splashFade*froth*(.24+.64*bubbles)*(1.-smoothstep(.84,1.,length(q))));return;
      }else if(tint.r>3.5){
        float swirl=texture2D(grain,uv*.56+vec2(ticks*.06,-ticks*.14)).r;
        float cloud=1.-smoothstep(.12,1.,length(uv*2.-1.)+.46*(.5-swirl));
-       gl_FragColor=vec4(.88,1.,.99,cloud*(.24+.66*swirl));return;
+       gl_FragColor=vec4(.88,1.,.99,cloud*(.12+.47*swirl));return;
      }else if(tint.r>2.5){
        vec2 flow=vec2(p.x*.44,p.y*.042+ticks*.64);
        vec3 foam=texture2D(grain,flow).rgb;
@@ -233,7 +237,7 @@ function createScene(canvas){
        vec3 ripple=texture2D(grain,flow*vec2(.21,.78)).rgb;
        float reflected=texture2D(grain,(flow+vec2(ripple.g*.95,.08*ripple.b))*vec2(.069,.029)).r;
        float shore=smoothstep(.79,1.,abs(uv.x*2.-1.));
-       float depth=uv.y*pow(max(0.,sin(uv.x*3.14159265)),.8);
+       float depth=detail>1.5?uv.y:uv.y*pow(max(0.,sin(uv.x*3.14159265)),.8);
        float light=pow(max(0.,dot(v,normalize(vec3(.38,-.18,1.)))),18.);
        c=mix(vec3(.025,.31,.37),vec3(.29,.78,.71),.52*ripple.r+.47*shore);
        c+=vec3(.78,.89,.88)*smoothstep(.66,.82,ripple.g)*(.18+.9*light);
@@ -243,7 +247,7 @@ function createScene(canvas){
        c=mix(c,vec3(.28,.65,.56),shore*.58);
        // Depth-dependent absorption exposes the real bed at the shallow shelves.
        c=mix(c,vec3(.018,.19,.245),.36*smoothstep(.4,4.4,depth));
-       alpha=mix(.28,.94,1.-exp(-depth*1.65));
+       alpha=mix(.12,.96,1.-exp(-depth*.91));
        if(detail>1.5){
          // Stylized sky reflection breaks across the current at grazing angles.
          float grazing=pow(1.-clamp(abs(v.y),0.,1.),3.);
@@ -253,20 +257,29 @@ function createScene(canvas){
          c=mix(c,vec3(.64,.86,.91),grazing*(.21+.46*sun));
          c+=vec3(1.,.91,.71)*sun*sun*(.055+.42*light);
          if(reflectionEnabled>.5){
-           vec2 rippleNormal=(ripple.rg-.5)*vec2(.021,.012);
+           vec2 shear=vec2(reflected-.5,crest-.5);
+           vec2 rippleNormal=(ripple.rg-.5)*vec2(.016,.021)+shear*vec2(.031,.056);
            vec2 screen=clamp(gl_FragCoord.xy/sceneSize+rippleNormal*(.35+.65*grazing),vec2(.002),vec2(.998));
            vec3 mirrored=texture2D(reflectionMap,screen).rgb;
-           float fresnel=.14+.74*grazing;
+           float fresnel=.27+.65*grazing;
            c=mix(c,mirrored,fresnel*(1.-shore*.6));
            alpha=max(alpha,.55*grazing);
          }
+         float boil=clamp((tint.r-2.)*2.5,0.,1.);
+         float froth=smoothstep(.39,.96,boil*.72+.39*crest+.41*ripple.r);
+         c=mix(c,vec3(.84,.97,.93),froth*min(1.,boil*3.));
          if(detail>2.5){
            float lace=texture2D(grain,uvWave*2.1+vec2(.2,ticks*.34)).g;
-           c+=vec3(.68,.86,.86)*smoothstep(.68,.87,lace)*(.2+.71*shore);
+           c+=vec3(.68,.86,.86)*smoothstep(.68,.87,lace)*(.14+.18*shore);
          }
        }
        if(castEnabled>.5)c*=1.-.39*texture2D(occlusion,p.xz/640.+.5).a;
      }
+   }else if(layer==1.&&jade>.5&&p.y<-.001&&detail>1.5){
+     // Submerged gravel must not inherit grass, wood or road detail by hue.
+     float gravel=texture2D(materials,p.xz*.37).g;
+     float sand=texture2D(grain,p.xz*.49).r;
+     c*=.94+.67*(gravel-.5)+.42*(sand-.5);
    }else if(layer==1.&&(detail>0.||indoor>2.))c=surface(c,p.xz,dist);
 
    #ifdef HAS_NORMALS
@@ -967,7 +980,7 @@ function createScene(canvas){
  let sprayCount=0,waterCount=0;
  function valleyGround(){
   const V=RCGame.valley;
-  const land=0x5d8654,bed=0x7e806e;
+  const land=0x5d8654,bed=0x998466;
   rect(0,0,-1750,6200,2700,land);rect(0,0,1750,6200,2700,land);
   function row(z){
    const [l,r]=V.river(z);
@@ -987,14 +1000,28 @@ function createScene(canvas){
  function valleyWater(){
   const solids=data;
   function strip(tag,a,b,c,d){
-   for(const v of [a,b,c,a,c,d])data.push(v[0],v[1],v[2],tag,v[3],v[4]);
+   for(const v of [a,b,c,a,c,d])data.push(v[0],v[1],v[2],v[5]??tag,v[3],v[4]);
   }
   data=[];
-  function banks(z){return RCGame.valley.river(z).map((x,i)=>[x,0,z,i,RCGame.valley.crossDepth(.5,z)])}
+  // Match the bed triangles on reflective presets. Store turbulence in
+  // the fractional part of the river tag, computed once per static mesh.
+  const spans=quality==='high'||quality==='ultra'?8:1;
+  function banks(z){
+   const V=RCGame.valley,[l,r]=V.river(z);
+   if(spans===1)return [l,r].map((x,i)=>[x,0,z,i,V.crossDepth(.5,z)]);
+   const nearby=V.falls.filter(f=>Math.abs(z-f.z+2)<.55*f.w);
+   return Array.from({length:spans+1},(_,i)=>{
+    const u=i/spans,x=l+(r-l)*u;
+    let boil=0;
+    for(const f of nearby)boil=Math.max(boil,1-((x-f.x)/(.87*f.w))**2-((z-f.z+2)/(.55*f.w))**2);
+    return [x,0,z,u,V.crossDepth(u,z),2+.4*boil];
+   });
+  }
   let edge=banks(-400);
   for(let z=-399;z<=400;z++){
    const next=banks(z);
-   strip(2,edge[0],edge[1],next[1],next[0]);edge=next;
+   for(let i=0;i<spans;i++)strip(2,edge[i],edge[i+1],next[i+1],next[i]);
+   edge=next;
   }
   waterCount=upload(waterBuffer,gl.STATIC_DRAW);data=solids;
   const mist=[];
@@ -1495,7 +1522,7 @@ function createScene(canvas){
  // Half-resolution planar reflection: mirrored camera draws the actual scene,
  // not a painted reflection. Offscreen render is used only for detailed China.
  let reflectionTarget;
- function reflection(eye,cam){
+ function reflection(eye,cam,total,shadow){
   const w=Math.min(1024,Math.max(1,Math.round(canvas.width*.5))),h=Math.min(1024,Math.max(1,Math.round(canvas.height*.5)));
   if(!reflectionTarget){
    const texture=gl.createTexture(),depth=gl.createRenderbuffer(),framebuffer=gl.createFramebuffer();
@@ -1524,6 +1551,8 @@ function createScene(canvas){
    xyz('eye',mirror(eye));for(const k in cam)xyz(k,mirror(cam[k]));
    gl.uniform1f(uniform('reflecting'),1);gl.uniform1f(layer,0);
    draw(terrain,count-skyEnd,skyEnd);draw(terrain,skyEnd-groundCount,groundCount);
+   // Same mirrored basis and water clip as the cliffs, excluding the ground shadow.
+   gl.uniform1f(layer,3);draw(craft,total-shadow,shadow);
    gl.uniform1f(uniform('reflecting'),0);
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.uniform1i(uniform('reflectionMap'),3);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,t.texture);gl.activeTexture(gl.TEXTURE0);
@@ -1538,12 +1567,12 @@ function createScene(canvas){
   function quad(tag,a,b,c,d){for(const [v,u,w] of [[a,0,0],[b,1,0],[c,1,1],[a,0,0],[c,1,1],[d,0,1]])data.push(...v,tag,u,w)}
   quad(5,[x-radius,.023,z-radius],[x+radius,.023,z-radius],[x+radius,.023,z+radius],[x-radius,.023,z+radius]);
   if(age<1.6)for(let i=0;i<(quality==='low'?10:quality==='ultra'?42:26);i++){
-   const a=i*2.39996,velocity=.4+(i%7)*.09+energy*.085;
+   const a=i*2.39996,velocity=.28+(i%7)*.13+energy*.073;
    const y=.035+age*(1.3+(i%6)*.18+energy*.10)-4.5*age*age;
    if(y<0)continue;
    const center=[x+Math.cos(a)*velocity*age,y,z+Math.sin(a)*velocity*age];
    if(!RCGame.valley.waterAt(center[0],center[2]))continue;
-   const size=(.055+energy*.003)*(1-age*.3),point=(u,v)=>center.map((c,k)=>c+size*(u*cam.right[k]+v*cam.up[k]));
+   const size=(.021+energy*.0015)*(.59+.43*Math.cos(i*13))*(1-age*.3),point=(u,v)=>center.map((c,k)=>c+size*(u*cam.right[k]+v*(1.85-age)*cam.up[k]));
    quad(6,point(-1,-1),point(1,-1),point(1,1),point(-1,1));
   }
   const n=upload(splashBuffer,gl.DYNAMIC_DRAW);gl.uniform1f(uniform('splashFade'),fade);draw(splashBuffer,n);
@@ -1607,7 +1636,7 @@ function createScene(canvas){
   gl.uniform1f(uniform('detail'),quality==='low'?0:quality==='ultra'?3:quality==='high'?2:1);
   gl.uniform1f(uniform('castEnabled'),shadows?1:0);
   gl.uniform1f(uniform('reflectionEnabled'),0);
-  const reflect=place==='china'&&(quality==='high'||quality==='ultra')&&eye[1]>0&&reflection(eye,cam);
+  const reflect=place==='china'&&(quality==='high'||quality==='ultra')&&eye[1]>0&&reflection(eye,cam,total,shadow);
   gl.uniform1f(uniform('reflectionEnabled'),reflect?1:0);
   gl.viewport(0,0,canvas.width,canvas.height);
   gl.clearColor(.44,.77,.94,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);

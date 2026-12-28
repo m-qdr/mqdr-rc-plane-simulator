@@ -85,7 +85,7 @@ function stats(values){
 }
 module.exports=async(ev,renderer)=>{
  const out=process.env.RC_PROFILE,rows=[];
- for(const scene of (process.env.RC_ARCH_PASS?['street','roof','small','hall']:process.env.RC_FIELD_PASS?['field','river','splash','roof']:['river','splash','roof'])){
+ for(const scene of (process.env.RC_RIVER_PASS?['river','splash']:process.env.RC_ARCH_PASS?['street','roof','small','hall']:process.env.RC_FIELD_PASS?['field','river','splash','roof']:['river','splash','roof'])){
   const r=await ev('('+flight+')('+JSON.stringify(scene)+',72,'+(process.env.RC_PROBE==='1')+')');
   assert.equal(r.error,0);assert.deepEqual(...r.positions);
   r.rafStats=stats(r.intervals);r.gpuStats=stats(r.gpu);
