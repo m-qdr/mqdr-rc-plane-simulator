@@ -20,12 +20,29 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   if(process.argv.includes('--aux-only')){
    await cdp('Emulation.setFocusEmulationEnabled',{enabled:true});
    assert.ok(await ev(`(async()=>{
-    const p={id:'AUX',index:0,connected:true,axes:[0,0,0,0,1],buttons:[{pressed:false}]};
+    const p={id:'AUX',index:0,connected:true,axes:[0,0,0,0,1,0],buttons:[{pressed:true}]};
     Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[p]});pollDevices();
-    for(const [k,v] of [['controller','0'],['aux-pause','+4'],['aux-reset','b0']]){
-     $(k).value=v;$(k).dispatchEvent(new Event('change'));
-    }
+    const select=(k,v)=>{$(k).value=v;$(k).dispatchEvent(new Event('change'))};
+    select('controller','0');
     const tick=async()=>{for(let i=0;i<4;i++)await new Promise(requestAnimationFrame)};
+    select('aux-pause','auto');await tick();
+    if($('aux-pause').value!=='auto')throw Error('Held inputs learned without movement');
+    p.axes[0]=1;p.axes[5]=.4;await tick();
+    if($('aux-pause').value!=='auto')throw Error('Stick or noise learned');
+    p.axes[0]=0;p.axes[5]=0;p.axes[4]=0;await tick();p.axes[4]=1;await tick();
+    if($('aux-pause').value!=='+4'||running)throw Error('Positive AUX axis learning');
+    select('aux-reset','auto');p.axes[4]=0;await tick();p.axes[4]=1;await tick();
+    if($('aux-reset').value!=='auto'||$('aux-pause').value!=='+4')throw Error('Duplicate learned');
+    p.axes[5]=-1;await tick();
+    if($('aux-reset').value!=='-5'||running)throw Error('Negative AUX axis learning');
+    select('aux-reset','auto');p.buttons[0].pressed=false;await tick();p.buttons[0].pressed=true;await tick();
+    if($('aux-reset').value!=='b0'||running)throw Error('Button learning');
+    select('aux-reset','auto');auxLearning.until=performance.now()-1;await tick();
+    if($('aux-reset').value!=='b0'||auxLearning)throw Error('Timeout changed assignment');
+    select('aux-pause','auto');p.connected=false;await tick();
+    if($('aux-pause').value!=='+4'||auxLearning)throw Error('Disconnect changed assignment');
+    p.connected=true;await tick();select('controller','0');
+    p.buttons[0].pressed=false;await tick();
     $('start').click();await tick();if(!running||$('aux').hidden)throw Error("Unexpected AUX edge");
     p.axes[4]=0;await tick();p.axes[4]=1;await tick();if(running)throw Error("Unexpected AUX edge");
     p.axes[4]=0;await tick();p.axes[4]=1;await tick();if(!running)throw Error("Unexpected AUX edge");
@@ -34,7 +51,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
    })()`));
    await cdp('Page.reload');await wait(900);
    assert.ok(await ev("$('aux-pause').value==='+4'&&$('aux-reset').value==='b0'"));
-   assert.deepEqual(errors,[]);console.log('PASS AUX');return;
+   assert.deepEqual(errors,[]);console.log('PASS AUX auto learning: held inputs, mapped axes, noise, both signs, button, duplicates, timeout, disconnect, edges and reload');return;
   }
   if(process.argv.includes('--missions-only')){await require('./mission-ui.cjs')(ev,cdp,wait);assert.deepEqual(errors,[]);return;}
   if(process.argv.includes('--lake-only')){await require('./lake.cjs')(ev);assert.deepEqual(errors,[]);return;}

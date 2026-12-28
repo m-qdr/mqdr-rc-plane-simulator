@@ -14,26 +14,78 @@ function readSetting(key){
   return null;
  }
 }
-const aux=[$('aux-pause'),$('aux-reset')];
-let latch=[];
-for(const select of aux){
- select.add(new Option('Отключено',''));
+const aux=[$('aux-pause'),$('aux-reset')],auxBindings=['',''];
+const auxHint=$('aux-hint');
+let latch=[],auxLearning=null;
+const auxText=()=>{auxHint.textContent='Выбери АВТО и нажми кнопку или переведи переключатель пульта. Оси стиков не учитываются.'};
+function auxValue(p,value){
+ const n=Number(value.slice(1)),b=p.buttons?.[n];
+ return !value?0:value[0]==='b'?(b?.pressed?1:b?.value??(b?0:undefined)):p.axes[n]*(value[0]==='-'?-1:1);
+}
+function auxSignals(p){
+ const signals=new Map(),used=new Set(Object.values(input).map(a=>a.axis));
+ // Prefer actual HID buttons if the device reports both button and axis.
+ for(let i=0;i<Math.min(p.buttons?.length??0,32);i++)signals.set('b'+i,auxValue(p,'b'+i));
+ for(let i=0;i<Math.min(p.axes.length,32);i++)if(!used.has(i)){
+  for(const sign of ['+','-'])signals.set(sign+i,auxValue(p,sign+i));
+ }
+ return signals;
+}
+function cancelAuxLearn(message){
+ if(!auxLearning)return;
+ aux[auxLearning.index].value=auxBindings[auxLearning.index];auxLearning=null;latch=[];
+ if(message)auxHint.textContent=message;else auxText();
+}
+function clearAux(){cancelAuxLearn();aux.forEach((a,i)=>a.value=auxBindings[i]='');latch=[];auxText()}
+function commitAux(index,value){
+ const other=1-index;
+ if(value&&auxBindings[other]===value)aux[other].value=auxBindings[other]='';
+ aux[index].value=auxBindings[index]=value;latch=[];save();
+}
+function startAuxLearn(index){
+ const p=pads().find(i=>i.index===padIndex&&i.id===activeId);
+ if(!p){aux[index].value=auxBindings[index];auxHint.textContent='Подключи и выбери пульт.';return}
+ if(running)pause('Настройка AUX');
+ auxLearning={index,id:p.id,pad:p.index,until:performance.now()+20000,held:new Map([...auxSignals(p)].map(([key,v])=>[key,v>.65]))};
+ aux[index].value='auto';latch=[];
+ auxHint.textContent='АВТО: нажми нужную кнопку или переведи переключатель. Ожидаю 20 с…';
+}
+for(const [index,select] of aux.entries()){
+ select.add(new Option('Отключено',''));select.add(new Option('АВТО','auto'));
  for(let i=0;i<32;i++){
   select.add(new Option('Axis '+i+' +','+'+i));
   select.add(new Option('Axis '+i+' −','-'+i));
   select.add(new Option('Кнопка '+i,'b'+i));
  }
  select.onchange=()=>{
-  const other=aux.find(a=>a!==select);
-  if(other.value===select.value)other.value='';
-  latch=[];save();
+  const value=select.value;
+  cancelAuxLearn();
+  if(value==='auto')startAuxLearn(index);
+  else{commitAux(index,value);auxText()}
  };
 }
 function pollAux(p){
- if(!p||document.hidden||!document.hasFocus()||$('hangar').open||$('releases').open){latch=[];return}
- const edges=aux.map(({value},i)=>{
-  const n=Number(value.slice(1)),b=p.buttons?.[n],was=latch[i];
-  const v=!value?0:value[0]==='b'?(b?.pressed?1:b?.value??(b?0:undefined)):p.axes[n]*(value[0]==='-'?-1:1);
+ if(!p||document.hidden||!document.hasFocus()||$('hangar').open||$('releases').open){
+  cancelAuxLearn('Автоопределение отменено. Выбери АВТО ещё раз.');latch=[];return;
+ }
+ if(auxLearning){
+  const l=auxLearning;
+  if(l.id!==p.id||l.pad!==p.index||performance.now()>=l.until){cancelAuxLearn('Автоопределение завершено без назначения. Попробуй ещё раз.');return}
+  for(const [key,v] of auxSignals(p)){
+   if(!Number.isFinite(v))continue;
+   const was=l.held.get(key),active=v>(was?.32:key[0]==='b'?.65:.8);
+   l.held.set(key,active);
+   if(was===false&&active){
+    if(auxBindings[1-l.index]===key){auxHint.textContent='Этот вход уже назначен. Нажми другую кнопку или переключатель.';continue}
+    auxLearning=null;commitAux(l.index,key);
+    auxHint.textContent='Назначено: '+aux[l.index].selectedOptions[0].textContent+'. Отпусти переключатель.';
+    return;
+   }
+  }
+  return; // Learning input must not trigger pause or reset.
+ }
+ const edges=auxBindings.map((value,i)=>{
+  const was=latch[i],v=auxValue(p,value);
   latch[i]=Number.isFinite(v)?v>(was?.32:.65):undefined;
   return was===false&&latch[i]===true;
  });
@@ -58,7 +110,7 @@ function loadSettings(){
   }
   select.value=Array.from(select.options).some(o=>o.value===data[id])?data[id]:select.options[0].value;
  }
- aux.forEach((a,i)=>{a.value=Array.isArray(data.aux)&&typeof data.aux[i]==='string'?data.aux[i]:'';if(!a.value||i&&a.value===aux[0].value)a.value=''});
+ aux.forEach((a,i)=>{a.value=Array.isArray(data.aux)&&typeof data.aux[i]==='string'?data.aux[i]:'';if(!a.value||a.value==='auto'||i&&a.value===aux[0].value)a.value='';auxBindings[i]=a.value});
  const axes=G.defaults();
  for(const name of Object.keys(axes)){
   const a=data.axes?.[name];
@@ -202,12 +254,13 @@ let padUnavailable=false,preferredId=touch.checked?null:preferences.device,activ
 function save(){
  // Persist only explicit preferences. Flight state and Gamepad indices are transient.
  const data={touchInvert:invertTouch.checked,touch:touch.checked,weather:$('weather').value,wind:$('wind').value,windSchema:2,windGusts:$('wind-gusts').checked,windVariable:$('wind-variable').checked,quality:$('quality').value,shadows:$('shadows').checked,place:$('place').value,model:$('model').value,mode:$('mode').value,view,
-  aux:aux.map(a=>a.value),axes:input,invert:invertKeys.checked,device:preferredId,level:Number($('volume').value),
+  aux:auxBindings.slice(),axes:input,invert:invertKeys.checked,device:preferredId,level:Number($('volume').value),
   muted:$('mute').getAttribute('aria-pressed')==='true'};
  if(freeChoice)Object.assign(data,freeChoice);
  try{localStorage.setItem(settingsKey,JSON.stringify(data))}catch{unavailable()}
 }
 function refreshPitch(){
+ if(auxLearning&&(padIndex!==auxLearning.pad||activeId!==auxLearning.id))cancelAuxLearn('Устройство изменено.');
  latch=[];$('aux').hidden=padIndex===null;
  if(!running)clearSticks();
  const keyboard=padIndex===null&&!touch.checked;
@@ -240,7 +293,7 @@ function buildAxes(){
  };$('axes').append(el)}
  refreshPitch();
 }
-buildAxes();$('defaults').onclick=()=>{input=G.defaults();aux.forEach(a=>a.value='');latch=[];buildAxes();save()};
+buildAxes();$('defaults').onclick=()=>{input=G.defaults();clearAux();buildAxes();save()};
 function pads(){
  try{
   const list=Array.from(navigator.getGamepads()).filter(p=>p&&p.connected!==false);
@@ -290,7 +343,7 @@ const effects=createEffects($('volume'),$('mute'),$('level'),preferences,save);
 for(const id of ['volume','mute'])$(id).addEventListener('pointerup',()=>{if(running)requestAnimationFrame(()=>canvas.focus({preventScroll:true}))});
 function batteryStopped(){return sim.battery<=0&&sim.speed<=0&&sim.ground&&(!sim.crashed||sim.finished)}
 function pause(msg='Пауза'){running=false;clearSticks();effects.setActive(false);const empty=!sim.mission&&batteryStopped();$('flight-start').hidden=empty;$('battery-end').hidden=!empty;$('overlay').hidden=false;$('start').textContent=sim.finished?'Начать заново':'Продолжить';$('game-state').textContent=empty?'АКБ разряжена':msg;$('pause').textContent='▶';key.clear();missionInfo()}
-function play(){if((sim.mission&&sim.mission.status!=='active')||sim.finished||batteryStopped())reset();running=true;clearSticks();effects.setActive(true);last=0;$('overlay').hidden=true;$('pause').textContent='Ⅱ';$('game-state').textContent='В полёте';canvas.focus({preventScroll:true})}
+function play(){cancelAuxLearn();if((sim.mission&&sim.mission.status!=='active')||sim.finished||batteryStopped())reset();running=true;clearSticks();effects.setActive(true);last=0;$('overlay').hidden=true;$('pause').textContent='Ⅱ';$('game-state').textContent='В полёте';canvas.focus({preventScroll:true})}
 function atmosphere(){
  const outside=!sim.mission&&G.outdoors(sim.place);
  $('outside').hidden=!outside;
@@ -306,7 +359,7 @@ $('weather').onchange=$('wind').onchange=$('wind-gusts').onchange=$('wind-variab
  atmosphere();save();
  if(running)canvas.focus({preventScroll:true});
 };
-function reset(){sim=selectedPlane();if(task())G.missions.start(sim,task().id);atmosphere();keyboardThrottle=sim.throttle;pause('Готов к полёту');$('start').textContent='Начать полёт'}
+function reset(){cancelAuxLearn();sim=selectedPlane();if(task())G.missions.start(sim,task().id);atmosphere();keyboardThrottle=sim.throttle;pause('Готов к полёту');$('start').textContent='Начать полёт'}
 function camera(){
  view={chase:'fpv',fpv:'los',los:'chase'}[view];
  $('scene-camera').textContent=$('camera').textContent=views[view];save();
@@ -446,7 +499,7 @@ $('place').onchange=$('model').onchange=()=>{setup();save()};
 $('clear-settings').onclick=()=>{
  if(task())$('exit-mission').click();
  pause();
- aux.forEach(a=>a.value='');
+ clearAux();
  for(const id of ['place','model','mode','quality','weather','wind'])$(id).selectedIndex=0;
  $('shadows').checked=true;$('wind-gusts').checked=false;$('wind-variable').checked=false;resize();previous='';
  view='chase';padIndex=activeId=preferredId=null;deviceSignature=null;
