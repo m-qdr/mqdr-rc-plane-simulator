@@ -1255,14 +1255,15 @@ function createScene(canvas){
   if(place==='lake'){
    valleyWater();
    for(const t of RCGame.trees.lake)tree(t);
-   // Dry runway and short strips at either end of the lake.
+   // Paint dry runways in the ordered ground-decal pass (like the field).
+   // Millimetre offsets in the depth-tested mesh fight with the ground.
    for(const [x,z,len] of [[84,0,245],[0,-195,72],[0,195,72]]){
-    rect(x,.004,z,16,len,0x546376);
+    mark(x,z,16,len,0x546376);
     for(const a of [-1,1]){
-     rect(x+a*7,.007,z,.22,len,0xffd26c);
-     for(let i=-4;i<=4;i++)rect(x+i*1.35,.007,z+a*(len/2-5),.65,6,0xfaf5de);
+     mark(x+a*7,z,.22,len,0xffd26c);
+     for(let i=-4;i<=4;i++)mark(x+i*1.35,z+a*(len/2-5),.65,6,0xfaf5de);
     }
-    for(let d=-len/2+14;d<len/2-10;d+=10)rect(x,.007,z+d,.27,5,0xfaf5de);
+    for(let d=-len/2+14;d<len/2-10;d+=10)mark(x,z+d,.27,5,0xfaf5de);
    }
    return;
   }

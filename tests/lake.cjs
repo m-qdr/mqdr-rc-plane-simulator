@@ -41,12 +41,23 @@ module.exports=async ev=>{
   const reset=sim.afloat&&!sim.crashed&&!sim.elapsed;
   select('model','breeze');
   const dry=sim.ground&&!G.lake.waterAt(sim.x,sim.z)&&!sim.afloat;
+  // Recheck the dry strip, including the shallow LOS angle that exposed z-fighting.
+  const dryFrames=[];
+  for(const quality of ['low','medium','high','ultra']){
+   select('quality',quality);await raf();
+   for(const camera of ['chase','fpv','los']){
+    render(sim,camera,0);
+    if(gl.getError()||canvas.toDataURL('image/jpeg',.85).length<8000)throw Error('Dry strip '+quality+' '+camera);
+    dryFrames.push(quality+' '+camera);
+   }
+  }
   times.sort((a,b)=>a-b);
   const q=p=>times[Math.ceil(p*times.length)-1];
-  return {water,wind,flight,pos,reset,dry,frames,error:gl.getError(),rafMs:{n:times.length,median:q(.5),p95:q(.95)}};
+  return {water,wind,flight,pos,reset,dry,frames,dryFrames,error:gl.getError(),rafMs:{n:times.length,median:q(.5),p95:q(.95)}};
  })()`);
  assert.ok(report.water&&report.wind&&report.flight&&report.reset&&report.dry&&!report.error,JSON.stringify(report));
  assert.equal(report.frames.length,12);
+ assert.equal(report.dryFrames.length,12);
  for(const [quality,view,w,h,reflection] of report.frames){
   assert.ok(w>0&&h>0);
   assert.equal(reflection,Number(['high','ultra'].includes(quality)),quality+' '+view);

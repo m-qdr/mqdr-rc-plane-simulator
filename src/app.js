@@ -101,10 +101,10 @@ tasks.forEach(({id,title},i)=>{
 function task(){return tasks.find(t=>t.id===$('mission').value)}
 function chooseTask(){
  const t=task();
- if(t&&!freeChoice)freeChoice={place:$('place').value,model:$('model').value,mode:$('mode').value};
- for(const id of ['place','model','mode']){
+ if(t&&!freeChoice)freeChoice={place:$('place').value,model:$('model').value};
+ for(const id of ['place','model']){
   $(id).disabled=!!t;
-  if(t)$(id).value=id==='mode'?'angle':t[id];
+  if(t)$(id).value=t[id];
   else if(freeChoice)$(id).value=freeChoice[id];
  }
  if(!t)freeChoice=null;

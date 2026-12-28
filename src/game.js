@@ -538,7 +538,7 @@
       const task=list.find(t=>t.id===id);
       if(!task)return;
       const {model,place,z,gates,zone,air,par}=task;
-      const fresh=initial(place,model,'angle');
+      const fresh=initial(place,model,s.mode==='acro'?'acro':'angle');
       for(const k of Object.keys(s))delete s[k];
       Object.assign(s,fresh,{x:0,z,afloat:!!water(place)?.waterAt(0,z)});
       if(air)Object.assign(s,{y:5,speed:12,ground:false,throttle:.4});
