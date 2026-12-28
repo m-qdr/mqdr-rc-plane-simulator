@@ -56,6 +56,26 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   if(process.argv.includes('--missions-only')){await require('./mission-ui.cjs')(ev,cdp,wait);assert.deepEqual(errors,[]);return;}
   if(process.argv.includes('--lake-only')){await require('./lake.cjs')(ev);assert.deepEqual(errors,[]);return;}
   if(process.argv.includes('--wind-only')){
+   const travel=await ev(`(async()=>{
+    const select=(k,v)=>{$(k).value=v;$(k).dispatchEvent(new Event('change'))};
+    select('place','field');select('model','glider');select('wind','3');
+    const frame=()=>new Promise(requestAnimationFrame);
+    const speeds=[];
+    for(const dir of [Math.PI,0]){
+     $('reset').click();Object.assign(sim,{ground:false,y:35,speed:12});
+     G.configureWind(sim,3,false,123);sim.windState.dir=dir;
+     for(let i=0;i<899;i++)G.step(sim,{},1/60);
+     const z=sim.z;G.step(sim,{},1/60);
+     await frame();await frame();
+     speeds.push([sim.speed,(sim.z-z)*60,sim.groundSpeed,Number($('speed').textContent)]);
+    }
+    select('model','breeze');
+    return speeds;
+   })()`);
+   const [head,tail]=travel;
+   assert.ok(head[0]>6&&head[1]<0&&head[2]<0&&head[3]===0,JSON.stringify(head));
+   assert.ok(tail[2]>tail[0]&&tail[3]===Math.round(tail[2]*3.6),JSON.stringify(tail));
+   console.log('PASS ground HUD',travel);
    const check=await ev(`(()=>{
     const select=(id,v)=>{$(id).value=v;$(id).dispatchEvent(new Event('change'))};
     select('place','field');select('weather','clear');select('wind','3');

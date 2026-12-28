@@ -288,7 +288,7 @@
   }
   const initial=(place='field',model='breeze',mode='angle')=>({
     place,model,mode,x:place==='lake'&&model!=='aqua'?84:0,afloat:place==='lake'&&model==='aqua',y:clearance(model)+groundHeight(place,0,-85),battery:100,finished:false,z:place==='small'?smallHall.start:place==='hall'?gliderHall.start:-85,heading:0,bank:0,pitch:0,
-    weather:"clear",wind:0,windGusts:false,windVariable:false,windState:null,elapsed:0,inWater:false,waterImpact:null,surfaces:{roll:0,pitch:0,yaw:0},speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,yawRate:0,turn:0,vy:0,spin:0,stall:false
+    weather:"clear",wind:0,windGusts:false,windVariable:false,windState:null,driftX:0,driftZ:0,updraft:0,groundSpeed:0,elapsed:0,inWater:false,waterImpact:null,surfaces:{roll:0,pitch:0,yaw:0},speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,yawRate:0,turn:0,vy:0,spin:0,stall:false
   });
   function collision(s){
     if(s.place==='small'||s.place==='hall')return confineRoom(s);
@@ -297,7 +297,7 @@
   function impact(s,obstacle){
     const velocity=s.speed*Math.cos(s.pitch)*(obstacle?-.35:.72);
     Object.assign(s,{afloat:false,crashed:true,ground:false,throttle:0,timeDown:0,
-      vx:velocity*Math.sin(s.heading),vz:velocity*Math.cos(s.heading),
+      vx:velocity*Math.sin(s.heading)+s.driftX*(obstacle?-.35:.72),vz:velocity*Math.cos(s.heading)+s.driftZ*(obstacle?-.35:.72),
       vy:obstacle?Math.min(-1,s.vy):Math.max(1.3,-s.vy*.32),
       rollRate:3+Math.abs(s.rollRate),pitchRate:-2.4});
   }
@@ -315,7 +315,7 @@
     const energy=clamp(Math.hypot(s.speed,s.vy),.5,35);
     if(!s.crashed){
       const v=s.speed*Math.cos(s.pitch);
-      Object.assign(s,{afloat:false,crashed:true,ground:false,throttle:0,timeDown:0,vx:v*Math.sin(s.heading),vz:v*Math.cos(s.heading),rollRate:1.5,pitchRate:-.9});
+      Object.assign(s,{afloat:false,crashed:true,ground:false,throttle:0,timeDown:0,vx:v*Math.sin(s.heading)+s.driftX,vz:v*Math.cos(s.heading)+s.driftZ,rollRate:1.5,pitchRate:-.9});
     }
     Object.assign(s,{inWater:true,waterImpact:{x:s.x,z:s.z,at:s.elapsed,energy},vx:s.vx*.48,vz:s.vz*.48,vy:Math.min(-.25,s.vy*.45-energy*.045),ground:false});
   }
@@ -419,10 +419,53 @@
     s.pitch=Math.atan2(forward[1],horizontal*sign);
     s.bank=Math.atan2(across(up),across(right));
   }
+  // Gameplay response, not a force solver. Size and relative loading affect
+  // the transient; sustained wind aloft tends toward the full world vector.
+  const susceptibility={glider:.68,moth:1.23,breeze:1,ruby:.98,dart:.8,aqua:.9};
+  function airMotion(s,m,dt){
+    if(!outdoors(s.place)||s.ground||!s.wind){
+      const decay=outdoors(s.place)?Math.exp(-dt*(s.ground?6:3)):0;
+      s.driftX*=decay;s.driftZ*=decay;s.updraft=0;
+      return null;
+    }
+    const w=windInfo(s),height=Math.max(0,s.y-floorY(s));
+    const response=clamp(susceptibility[s.model]*Math.sqrt(.8/m.span)*(m.response??1),.32,2);
+    // A sheltered boundary layer makes liftoff progressive. Near touchdown
+    // stronger damping bleeds off residual drift without teleporting sideways.
+    const exposed=1-Math.exp(-height/1.8);
+    const mix=1-Math.exp(-dt*(response*.87+1.7*(1-exposed)));
+    s.driftX+=(w.x*exposed-s.driftX)*mix;
+    s.driftZ+=(w.z*exposed-s.driftZ)*mix;
+    // Broad lift bands in world space with a weaker sinking fringe. A moving
+    // aircraft enters and leaves them even when wind direction stays fixed.
+    const t=s.elapsed,x=s.x*.056,z=s.z*.047;
+    const core=.5+.25*Math.sin(x+z*.62+.13*t)+.25*Math.cos(z-x*.46-.09*t);
+    const strength=exposed*Math.min(1.6,w.speed/7.5);
+    const lift=strength*(s.model==='glider'?2.25:.78)*Math.sqrt(m.response??1)*
+      (core*core*core-.07)*clamp(s.speed/m.stall,0,1);
+    s.updraft+=(lift-s.updraft)*(1-Math.exp(-dt*2));
+    // Smooth bounded eddies, sampled in space and time, no per-frame RNG.
+    const shake=strength*Math.sqrt(response);
+    return {
+      roll:shake*(.12*Math.sin(t*3.1+x)+.065*Math.sin(t*6.7-z)),
+      pitch:shake*(.045*Math.sin(t*3.8+z)+.025*Math.sin(t*7.1+x)),
+      heave:shake*(.18*Math.sin(t*2.1+x-z)+.09*Math.cos(t*4.7+z))
+    };
+  }
   function step(s,c,dt){
+    dt=clamp(finite(dt),0,.05);
+    const x=s.x,z=s.z;
+    advance(s,c,dt);
+    // Measure the accepted displacement after swept collision checks. Project
+    // on the horizontal nose direction, including inverted ACRO attitudes.
+    const cp=Math.cos(s.pitch);
+    if(s.finished||Math.abs(cp)<1e-6)s.groundSpeed=0;
+    else if(dt>0)s.groundSpeed=Math.sign(cp)*((s.x-x)*Math.sin(s.heading)+(s.z-z)*Math.cos(s.heading))/dt;
+    return s;
+  }
+  function advance(s,c,dt){
     s.floorHit=0;s.waterHit=0;
     if(s.finished)return s;
-    dt=clamp(finite(dt),0,.05);
     s.elapsed+=dt;
     updateWind(s,dt);
     for(const axis of ['roll','pitch','yaw']){
@@ -445,11 +488,12 @@
     const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
     // ANGLE closes the loop on attitude. ACRO tracks commanded rates.
     const gain=m.agility*authority;
+    const air=airMotion(s,m,dt);
     const rollCmd=acro?roll*4*gain:wrap(roll*1.05-s.bank)*3*gain;
     const pitchCmd=acro?pitch*2.7*gain:wrap(pitch*.62-s.pitch)*3*gain;
     const response=12*(m.response??1);
-    follow('rollRate',s.ground?0:rollCmd,response);
-    follow('pitchRate',pitchCmd-(s.stall?.45:0),response);
+    follow('rollRate',s.ground?0:rollCmd+(air?.roll??0),response);
+    follow('pitchRate',pitchCmd+(air?.pitch??0)-(s.stall?.45:0),response);
     const local=acro&&!s.ground;
     if(local){
       follow('yawRate',stick('yaw')*.85*authority,5);
@@ -462,15 +506,18 @@
     if(s.ground)s.pitch=clamp(s.pitch,0,.24);
     const upright=Math.cos(s.bank)*Math.cos(s.pitch);
     const drag=(s.afloat?.42+.009*s.speed*s.speed:0)+(m.drag??.009)*s.speed*s.speed+.32+(s.ground?.55:Math.abs(Math.sin(s.bank))*.55);
-    s.speed=clamp(s.speed+dt*(m.thrust*s.throttle*power-drag-(s.ground?0:(m.climb??7)*Math.sin(s.pitch))),0,45);
+    // In a near-level unpowered glide, trade height for forward motion.
+    // No assist while climbing hard, inverted, on the ground or stalled.
+    const glide=s.model==='glider'&&!s.ground&&upright>.94&&s.speed>=m.stall
+      ?clamp((8.3-s.speed)*.83,0,1.12)*clamp(1-s.throttle*4,0,1)*clamp(1-Math.abs(s.pitch)*6,0,1):0;
+    s.speed=clamp(s.speed+dt*(m.thrust*s.throttle*power+glide-drag-(s.ground?0:(m.climb??7)*Math.sin(s.pitch))),0,45);
     follow('turn',(local?0:stick('yaw')*.85*authority)+9.81*Math.sin(s.bank)*(local?Math.cos(s.pitch):1)/Math.max(.5,Math.abs(Math.cos(s.bank)))/Math.max(m.stall,s.speed),5);
     s.heading+=s.turn*dt;
     const x0=s.x,y0=s.y,z0=s.z;
     const travel=s.speed*Math.cos(s.pitch)*dt;
     s.x+=Math.sin(s.heading)*travel;
-    if(!s.ground&&outdoors(s.place)&&s.wind){
-      const wind=windInfo(s);s.x+=wind.x*dt;s.z+=wind.z*dt;
-    }
+    s.x+=s.driftX*dt;
+    s.z+=s.driftZ*dt;
     s.z+=Math.cos(s.heading)*travel;
     const wet=water(s.place)?.waterAt(s.x,s.z);
     // Amphibians taxi across a level shore, but still drop off the raised deck.
@@ -486,7 +533,7 @@
       // The lightweight biplane is trimmed for level powered cruise.
       const trim=(m.trim??0)*Math.min(1,s.throttle*power/.55)*Math.min(1,lift);
       const sink=(m.sink??.45)-trim+4*Math.max(0,1-lift)+3*(1-upright);
-      follow('vy',s.speed*Math.sin(s.pitch)*Math.min(1,lift)-sink,3);
+      follow('vy',s.speed*Math.sin(s.pitch)*Math.min(1,lift)-sink-.36*glide+s.updraft+(air?.heave??0),3);
       s.y+=s.vy*dt;
       if(!waterContact(s)&&s.y<=floorY(s)&&s.vy<=0){
         s.floorHit=-s.vy;

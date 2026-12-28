@@ -401,7 +401,7 @@ console.log('PASS: raised platform spawn, landing and falling off the deck into 
  const indoor=g.initial('hall');g.configureWind(indoor,3,true,1,true);assert.deepEqual(g.windInfo(indoor),{speed:0,dir:0,x:0,z:0,gusting:false});
  const a=Object.assign(g.initial('field'),{ground:false,y:70,speed:14}),b={...a,surfaces:{...a.surfaces}};
  g.configureWind(a,2,false,1);a.windState.dir=0;g.configureWind(b,0);
- g.step(a,{},.05);g.step(b,{},.05);assert.ok(Math.abs(a.x-b.x)<1e-8&&Math.abs(a.z-b.z-.19)<1e-8);
+ g.step(a,{},.05);g.step(b,{},.05);assert.ok(Math.abs(a.x-b.x)<.001&&a.z>b.z&&a.z-b.z<.02);
  const mast=Object.assign(g.initial('field','moth'),{x:g.windsock.x,z:g.windsock.z,y:2,ground:false});g.step(mast,{},0);assert.ok(mast.crashed);
 }
 console.log('PASS: smooth random wind vector, optional gusts, calm/indoor exclusion and windsock mast collision');
@@ -454,3 +454,5 @@ for(const vy of [-2.58,-2.65]){
  assert.equal(s.crashed,vy < -2.6);assert.equal(s.afloat,!s.crashed);
 }
 require('./missions.cjs')(g);
+
+require('./wind-motion.cjs')(g);
