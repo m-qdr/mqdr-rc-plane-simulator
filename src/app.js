@@ -527,7 +527,7 @@ function draw(dt){
  const signature=[sim.mission?.id,sim.mission?.index,W,H,dpr,sim.place,sim.model,sim.x,sim.y,sim.z,sim.pitch,sim.bank,sim.heading,sim.spin,sim.custom?.paint,sim.weather,sim.fogDensity,sim.rainDensity,sim.wind,sim.windState?.dir,sim.windState?.speed,sim.elapsed,view].join('/');
  if(previous!==signature||running)render(sim,view,dt);
  previous=signature;
- if(running)$('game-state').textContent=sim.crashed?'Падение':!sim.battery?'АКБ разряжена':sim.afloat?'На воде':sim.ground?'На земле':sim.stall?'Малая скорость':'В полёте';
+ if(running)$('game-state').textContent=sim.crashed?'Падение':!sim.battery?'АКБ разряжена':sim.afloat?'На воде':sim.skim?'Скольжение':sim.ground?'На земле':sim.stall?'Малая скорость':'В полёте';
 }
 function frame(t){
  if(last)adaptResolution(t-last);

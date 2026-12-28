@@ -288,7 +288,7 @@
   }
   const initial=(place='field',model='breeze',mode='angle')=>({
     place,model,mode,x:place==='lake'&&model!=='aqua'?84:0,afloat:place==='lake'&&model==='aqua',y:clearance(model)+groundHeight(place,0,-85),battery:100,finished:false,z:place==='small'?smallHall.start:place==='hall'?gliderHall.start:-85,heading:0,bank:0,pitch:0,
-    weather:"clear",wind:0,windGusts:false,windVariable:false,windState:null,driftX:0,driftZ:0,updraft:0,groundSpeed:0,elapsed:0,inWater:false,waterImpact:null,surfaces:{roll:0,pitch:0,yaw:0},speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,yawRate:0,turn:0,vy:0,spin:0,stall:false
+    weather:"clear",wind:0,windGusts:false,windVariable:false,windState:null,driftX:0,driftZ:0,updraft:0,groundSpeed:0,elapsed:0,inWater:false,skim:0,wake:[],waterImpact:null,surfaces:{roll:0,pitch:0,yaw:0},speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,yawRate:0,turn:0,vy:0,spin:0,stall:false
   });
   function collision(s){
     if(s.place==='small'||s.place==='hall')return confineRoom(s);
@@ -310,8 +310,42 @@
     if(!water(s.place)?.waterAt(s.x,s.z))return false;
     return s.y<=Math.max(clearance(s.model),wingReach(s));
   }
+  // Model-local wheel bottoms, or the aft planing surface of each float.
+  // Dimensions match the game mesh in plane(). Glider has one central wheel.
+  const gear={glider:[[0,.16]],aqua:[[-.61,-.76],[.61,-.76]],pair:[[-.42,.42],[.42,.42]]};
+  const skimLimit=model=>.42*scale(model);
+  function footprints(s){
+    const world=water(s.place),k=scale(s.model),axes=basis(s.heading,s.pitch,s.bank);
+    return (gear[s.model]||gear.pair).map(([a,b])=>{
+      const offset=i=>k*(a*axes.right[i]-.85*axes.up[i]+b*axes.forward[i]);
+      const x=s.x+offset(0),z=s.z+offset(2);
+      return {x,z,dip:-(s.y+offset(1)),depth:world.depthAt(x,z)};
+    });
+  }
+  const wakeLife=2.2;
+  function trail(s,x,z,dt){
+    const log=s.wake;
+    while(log.length&&s.elapsed-log[0].at>wakeLife)log.shift();
+    const dx=s.x-x,dz=s.z-z,length=Math.hypot(dx,dz),speed=length/dt;
+    if(s.crashed||(!s.skim&&!s.afloat)||speed<.25){
+      s.trailing=false;return;
+    }
+    const feet=footprints(s);
+    const strength=clamp((speed-.25)/6,0,1);
+    for(const f of feet){
+      const load=s.afloat?1:clamp(f.dip/skimLimit(s.model),0,1);
+      f.power=strength*Math.sqrt(load)*clamp(f.depth/.45,0,1);
+    }
+    // Record the accepted world displacement, including drift and turns.
+    // Keep samples independent of render frequency and bounded in memory.
+    const prior=log.at(-1),link=s.trailing&&prior&&s.elapsed-prior.at<.12;
+    const sample={at:s.elapsed,feet,nx:dz/length,nz:-dx/length,speed:Math.min(24,speed),link:!!link};
+    if(link&&prior.link&&s.elapsed-log.at(-2).at<1/45)log.pop();
+    log.push(sample);s.trailing=true;
+  }
   function enterWater(s){
     if(s.inWater)return;
+    s.skim=0;
     const energy=clamp(Math.hypot(s.speed,s.vy),.5,35);
     if(!s.crashed){
       const v=s.speed*Math.cos(s.pitch);
@@ -456,6 +490,7 @@
     dt=clamp(finite(dt),0,.05);
     const x=s.x,z=s.z;
     advance(s,c,dt);
+    if(dt>0&&water(s.place))trail(s,x,z,dt);
     // Measure the accepted displacement after swept collision checks. Project
     // on the horizontal nose direction, including inverted ACRO attitudes.
     const cp=Math.cos(s.pitch);
@@ -464,7 +499,7 @@
     return s;
   }
   function advance(s,c,dt){
-    s.floorHit=0;s.waterHit=0;
+    s.floorHit=0;s.waterHit=0;s.skim=0;
     if(s.finished)return s;
     s.elapsed+=dt;
     updateWind(s,dt);
@@ -535,7 +570,7 @@
       const sink=(m.sink??.45)-trim+4*Math.max(0,1-lift)+3*(1-upright);
       follow('vy',s.speed*Math.sin(s.pitch)*Math.min(1,lift)-sink-.36*glide+s.updraft+(air?.heave??0),3);
       s.y+=s.vy*dt;
-      if(!waterContact(s)&&s.y<=floorY(s)&&s.vy<=0){
+      if(!wet&&s.y<=floorY(s)&&s.vy<=0){
         s.floorHit=-s.vy;
         s.y=floorY(s);
         if(s.vy < -2.6||Math.abs(s.bank)>.45||s.pitch<-.3||s.pitch>.48)impact(s,false);
@@ -544,15 +579,45 @@
     }
     // Sample fast passes so slim trunks and edge lights cannot be skipped.
     if(!s.crashed&&outdoors(s.place)){
-      const x=s.x,y=s.y,z=s.z,n=Math.max(1,Math.ceil(Math.hypot(x-x0,y-y0,z-z0)/.12));
+      const x=s.x,y=s.y,z=s.z;
+      const nearWater=water(s.place)&&Math.min(y,y0)<clearance(s.model)*2;
+      const n=Math.ceil(Math.max(1,Math.hypot(x-x0,y-y0,z-z0)/.12,
+        nearWater?4*Math.abs(y-y0)/skimLimit(s.model):0));
       for(let i=1;i<=n;i++){
         s.x=x0+(x-x0)*i/n;s.y=y0+(y-y0)*i/n;s.z=z0+(z-z0)*i/n;
         if(outsideHit(s)){
           s.x=x0+(x-x0)*(i-1)/n;s.y=y0+(y-y0)*(i-1)/n;s.z=z0+(z-z0)*(i-1)/n;
           impact(s,true);return s
         }
+        if(s.model!=='aqua'&&water(s.place)&&s.y<=Math.max(wingReach(s),clearance(s.model)*2)){
+          const pool=water(s.place);
+          if(!pool.waterAt(s.x,s.z))continue;
+          const limit=skimLimit(s.model),k=scale(s.model);
+          // A wingtip, inverted canopy or steep nose can strike before a wheel.
+          const hull=k*Math.max(.25,1.32*Math.abs(Math.sin(s.pitch)),upright<0?.58:0);
+          const reach=Math.max(hull,wingReach(s));
+          const bed=pool.depthAt(s.x,s.z);
+          if(s.y<=reach||s.y<=clearance(s.model)-bed){
+            s.y=Math.max(s.y,clearance(s.model)-bed);enterWater(s);return s
+          }
+          const feet=footprints(s);
+          let dip=0;
+          for(const f of feet)if(f.depth>0){
+            if(f.dip>=Math.min(limit,f.depth)){enterWater(s);return s}
+            dip=Math.max(dip,f.dip);
+          }
+          if(dip>0){
+            // Each swept sample consumes only its fraction of dt. Do not
+            // snap back to floor height or turn a skim into a ground roll.
+            const load=dip/limit;
+            s.speed*=Math.exp(-dt/n*(.28+1.8*load));
+            if(s.vy<0)s.vy*=Math.exp(-dt/n*6*load*clamp(s.speed/m.stall,0,1));
+            s.skim=dip;
+          }else s.skim=0;
+          continue;
+        }
         if(waterContact(s)&&!(s.model==='aqua'&&s.ground)){
-          if(s.model==='aqua'&&s.vy>=-2.6&&Math.abs(s.bank)<.36&&s.pitch>=-.26&&s.pitch<=.48&&wingReach(s)<=clearance(s.model)){
+          if(s.model==='aqua'&&s.y>clearance(s.model)-skimLimit(s.model)&&s.vy>=-2.6&&Math.abs(s.bank)<.36&&s.pitch>=-.26&&s.pitch<=.48&&wingReach(s)<=clearance(s.model)){
             if(s.vy>0)continue;
             s.waterHit=-s.vy;
             Object.assign(s,{afloat:true,ground:true,y:clearance(s.model),vy:0,bank:0,pitch:0,rollRate:0,pitchRate:0,stall:false,
@@ -655,6 +720,6 @@
     }
     return {list,start,update};
   })();
-  const game={missions,water,lake,valley,colors,ranges,validCopy,customize,outdoors,basis,trees,homes,hangars,lights,observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,groundHeight,floorY,windsock,configureWind,windInfo,smallHall,gliderHall};
+  const game={wakeLife,skimLimit,missions,water,lake,valley,colors,ranges,validCopy,customize,outdoors,basis,trees,homes,hangars,lights,observerEye,clamp,axis,controls,defaults,initial,step,buildings,models,scale,clearance,groundHeight,floorY,windsock,configureWind,windInfo,smallHall,gliderHall};
   if(typeof module==='object')module.exports=game;else root.RCGame=game;
 })(globalThis);

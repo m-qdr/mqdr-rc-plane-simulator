@@ -456,3 +456,4 @@ for(const vy of [-2.58,-2.65]){
 require('./missions.cjs')(g);
 
 require('./wind-motion.cjs')(g);
+require('./skim.cjs')(g);
