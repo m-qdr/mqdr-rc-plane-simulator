@@ -17,6 +17,40 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   assert.equal(await ev('isSecureContext'),true);
   // Isolate from any real HID device the host exposes on first activation.
   await ev("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});pollDevices();$('controller').value='';$('controller').dispatchEvent(new Event('change'))");
+  if(process.argv.includes('--weather-intensity-only')){
+   const report=await ev(`(()=>{
+    const select=(key,value)=>{$(key).value=value;$(key).dispatchEvent(new Event('change'))};
+    const shown=name=>!$(name+'-intensity-option').hidden&&!$(name+'-intensity').disabled;
+    select('place','field');select('quality','high');select('weather','clear');
+    Object.assign(sim,{y:6,pitch:0,bank:0,heading:0,ground:false});
+    const gl=canvas.getContext('webgl'),sample=()=>{render(sim,'fpv',1);const data=new Uint8Array(64*4);gl.readPixels(Math.floor(canvas.width*.42),Math.floor(canvas.height*.74),64,1,gl.RGBA,gl.UNSIGNED_BYTE,data);return data};
+    const clear=sample();if(shown('fog')||shown('rain'))throw Error('Clear options');
+    select('weather','fog');if(!shown('fog')||shown('rain'))throw Error('Fog options');
+    const fog=[];
+    for(const level of ['low','medium','high']){
+     select('fog-intensity',level);const pixels=sample();
+     fog.push(pixels.reduce((sum,n,i)=>sum+Math.abs(n-clear[i]),0)/pixels.length);
+    }
+    select('weather','rain');if(shown('fog')||!shown('rain'))throw Error('Rain options');
+    const storm=sim.storm,lines=storm.lines;let count,verts;
+    storm.lines=function(eye,n){count=n;const result=lines.call(this,eye,n);verts=result.length;return result};
+    const rain=[];
+    for(const level of ['low','medium','high']){
+     select('rain-intensity',level);sample();rain.push([count,verts]);
+    }
+    select('quality','low');sample();const lowQuality=count;
+    select('place','hall');const indoors=!shown('fog')&&!shown('rain')&&sim.weather==='clear';
+    select('place','field');select('weather','fog');const independent=$('fog-intensity').value==='high'&&$('rain-intensity').value==='high';
+    return {fog,rain,lowQuality,indoors,independent,error:gl.getError()};
+   })()`);
+   assert.ok(report.fog[0]<report.fog[1]&&report.fog[1]<report.fog[2],JSON.stringify(report));
+   assert.deepEqual(report.rain.map(r=>r[0]),[2700,6000,9000]);
+   assert.ok(report.rain[0][1]<report.rain[1][1]&&report.rain[1][1]<report.rain[2][1]);
+   assert.ok(report.lowQuality===4500&&report.indoors&&report.independent&&!report.error);
+   await cdp('Page.reload');await wait(800);
+   assert.ok(await ev("$('fog-intensity').value==='high'&&$('rain-intensity').value==='high'&&sim.fogDensity===2.2&&!$('fog-intensity-option').hidden&&$('rain-intensity-option').hidden"));
+   assert.deepEqual(errors,[]);console.log('PASS weather intensity, fog visibility, rain particle density, indoor exclusion, persistence',report);return;
+  }
   if(process.argv.includes('--storm-only')){
    await cdp('Runtime.evaluate',{expression:'effects.setActive(true)',userGesture:true});
    await require('./storm.cjs')(ev);

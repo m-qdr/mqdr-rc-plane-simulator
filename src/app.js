@@ -117,6 +117,7 @@ function loadSettings(){
   if(Number.isInteger(a?.axis)&&a.axis>=0&&a.axis<32)axes[name].axis=a.axis;
   if(typeof a?.invert==='boolean')axes[name].invert=a.invert;
  }
+ for(const [id,value] of [['fog-intensity',data.fogIntensity],['rain-intensity',data.rainIntensity]])$(id).value=['low','medium','high'].includes(value)?value:'medium';
  $('shadows').checked=data.shadows!==false;
  $('wind-gusts').checked=data.windGusts===true;
  $('wind-variable').checked=data.windVariable===true;
@@ -253,7 +254,7 @@ touch.onchange=()=>{
 let padUnavailable=false,preferredId=touch.checked?null:preferences.device,activeId=null;
 function save(){
  // Persist only explicit preferences. Flight state and Gamepad indices are transient.
- const data={touchInvert:invertTouch.checked,touch:touch.checked,weather:$('weather').value,wind:$('wind').value,windSchema:2,windGusts:$('wind-gusts').checked,windVariable:$('wind-variable').checked,quality:$('quality').value,shadows:$('shadows').checked,place:$('place').value,model:$('model').value,mode:$('mode').value,view,
+ const data={touchInvert:invertTouch.checked,touch:touch.checked,weather:$('weather').value,fogIntensity:$('fog-intensity').value,rainIntensity:$('rain-intensity').value,wind:$('wind').value,windSchema:2,windGusts:$('wind-gusts').checked,windVariable:$('wind-variable').checked,quality:$('quality').value,shadows:$('shadows').checked,place:$('place').value,model:$('model').value,mode:$('mode').value,view,
   aux:auxBindings.slice(),axes:input,invert:invertKeys.checked,device:preferredId,level:Number($('volume').value),
   muted:$('mute').getAttribute('aria-pressed')==='true'};
  if(freeChoice)Object.assign(data,freeChoice);
@@ -348,6 +349,9 @@ function atmosphere(){
  const outside=!sim.mission&&G.outdoors(sim.place);
  $('outside').hidden=!outside;
  sim.weather=outside?$('weather').value:'clear';
+ sim.fogDensity={low:.45,medium:1,high:2.2}[$('fog-intensity').value]??1;
+ sim.rainDensity={low:.45,medium:1,high:1.5}[$('rain-intensity').value]??1;
+ for(const name of ['fog','rain']){const visible=outside&&sim.weather===name;$(name+'-intensity-option').hidden=!visible;$(name+'-intensity').disabled=!visible}
  if(sim.weather==='rain')sim.storm??=createStorm(sim.elapsed);
  else sim.storm=null;
  const level=outside?Number($('wind').value):0,strong=level===3,gusts=strong&&$('wind-gusts').checked,variable=level>0&&$('wind-variable').checked;
@@ -357,7 +361,7 @@ function atmosphere(){
  if(!sim.windState||sim.wind!==level||sim.windGusts!==gusts||sim.windVariable!==variable)G.configureWind(sim,level,gusts,Math.floor(Math.random()*0x100000000),variable);
  renderWindHUD();
 }
-$('weather').onchange=$('wind').onchange=$('wind-gusts').onchange=$('wind-variable').onchange=()=>{
+$('weather').onchange=$('fog-intensity').onchange=$('rain-intensity').onchange=$('wind').onchange=$('wind-gusts').onchange=$('wind-variable').onchange=()=>{
  atmosphere();save();
  if(running)canvas.focus({preventScroll:true});
 };
@@ -503,7 +507,7 @@ $('clear-settings').onclick=()=>{
  pause();
  clearAux();
  for(const id of ['place','model','mode','quality','weather','wind'])$(id).selectedIndex=0;
- $('shadows').checked=true;$('wind-gusts').checked=false;$('wind-variable').checked=false;resize();previous='';
+ $('fog-intensity').value=$('rain-intensity').value='medium';$('shadows').checked=true;$('wind-gusts').checked=false;$('wind-variable').checked=false;resize();previous='';
  view='chase';padIndex=activeId=preferredId=null;deviceSignature=null;
  touch.checked=false;invertTouch.checked=false;invertKeys.checked=false;input=G.defaults();effects.reset();
  buildAxes();pollDevices();setup();
@@ -520,7 +524,7 @@ $('quality').onchange=$('shadows').onchange=()=>{
  if(running)canvas.focus({preventScroll:true});
 };
 function draw(dt){
- const signature=[sim.mission?.id,sim.mission?.index,W,H,dpr,sim.place,sim.model,sim.x,sim.y,sim.z,sim.pitch,sim.bank,sim.heading,sim.spin,sim.custom?.paint,sim.weather,sim.wind,sim.windState?.dir,sim.windState?.speed,sim.elapsed,view].join('/');
+ const signature=[sim.mission?.id,sim.mission?.index,W,H,dpr,sim.place,sim.model,sim.x,sim.y,sim.z,sim.pitch,sim.bank,sim.heading,sim.spin,sim.custom?.paint,sim.weather,sim.fogDensity,sim.rainDensity,sim.wind,sim.windState?.dir,sim.windState?.speed,sim.elapsed,view].join('/');
  if(previous!==signature||running)render(sim,view,dt);
  previous=signature;
  if(running)$('game-state').textContent=sim.crashed?'Падение':!sim.battery?'АКБ разряжена':sim.afloat?'На воде':sim.ground?'На земле':sim.stall?'Малая скорость':'В полёте';

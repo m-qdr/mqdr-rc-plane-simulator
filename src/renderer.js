@@ -33,7 +33,7 @@ function createScene(canvas){
  uniform vec3 eye;
  uniform mat3 modelAxes;
  uniform vec3 modelCenter;
- uniform float weather,ticks,jade;
+ uniform float weather,ticks,jade,fogDensity,rainDensity;
  uniform float layer,indoor,detail,castEnabled,opacity,urban;
  // Integrate exponential density along the sightline. The horizontal
  // limit avoids division by zero and cancellation at grazing angles.
@@ -41,7 +41,7 @@ function createScene(canvas){
    float a=max(0.,eye.y)/6.,b=max(0.,endHeight)/6.;
    float span=abs(b-a);
    float mean=span<.001?exp(-.5*(a+b)):exp(-min(a,b))*(1.-exp(-span))/span;
-   float depth=.058*max(0.,distanceAlongRay-1.)*mean;
+   float depth=.058*fogDensity*max(0.,distanceAlongRay-1.)*mean;
    return mix(c,vec3(.77,.82,.85),1.-exp(-depth));
  }
  vec3 skyColor(vec3 v){
@@ -69,7 +69,7 @@ function createScene(canvas){
    base=mix(base,cloud,cover*.94);
    if(weather>.5&&weather<2.5){
      vec3 overcast=mix(vec3(.49,.58,.69),vec3(.94,.96,1.),smoothstep(.31,.65,billow));
-     return mix(vec3(.78,.83,.89),overcast,smoothstep(0.,.16,v.y))*(weather>1.5?.68:1.);
+     return mix(vec3(.78,.83,.89),overcast,smoothstep(0.,.16,v.y))*(weather>1.5?1.-.32*rainDensity:1.);
    }
    base+=vec3(.37,.19,.048)*pow(sun,27.)+vec3(.6,.47,.29)*pow(sun,370.)+vec3(.7)*smoothstep(.9994,.9996,sun);
    if(weather>2.5)return groundFog(base,eye.y+360.*v.y,360.);
@@ -500,8 +500,8 @@ function createScene(canvas){
      }
      if(weather>2.5)c=groundFog(mix(c,haze,mist),p.y,length(ray));
      else if(weather>.5){
-       float light=weather>1.5?.68:1.;
-       c=mix(c*vec3(.84,.91,1.)*light,vec3(.78,.83,.89)*light,1.-exp(-dist*(weather>1.5?.014:.005)));
+       float light=weather>1.5?1.-.32*rainDensity:1.;
+       c=mix(c*vec3(.84,.91,1.)*light,vec3(.78,.83,.89)*light,1.-exp(-dist*(weather>1.5?.014*rainDensity:.005)));
      }else c=mix(c,haze,mist);
      c+=vec3(.045,.055,.07)*lightning.z;
    }
@@ -1770,6 +1770,8 @@ function createScene(canvas){
   gl.uniform1f(uniform('urban'),place==='city'?1:0);
   gl.uniform1f(uniform('jade'),RCGame.water(place)?1:0);
   gl.uniform1f(uniform('weather'),RCGame.outdoors(place)?({cloud:1,rain:2,fog:3}[s.weather]||0):0);
+  gl.uniform1f(uniform('fogDensity'),s.fogDensity??1);
+  gl.uniform1f(uniform('rainDensity'),s.rainDensity??1);
   gl.uniform1f(uniform('ticks'),s.elapsed);
   const storm=s.weather==='rain'&&RCGame.outdoors(place)?s.storm:null;
   // Standalone renders can also advance simulation time. Equal timestamps are inert.
@@ -1827,7 +1829,7 @@ function createScene(canvas){
    gl.depthMask(true);gl.disable(gl.BLEND);
   }
   if(storm){
-   const lines=storm.lines(eye,quality==='low'?3000:6000);
+   const lines=storm.lines(eye,Math.round((quality==='low'?3000:6000)*(s.rainDensity??1)));
    gl.bindBuffer(gl.ARRAY_BUFFER,rainBuffer);
    gl.bufferData(gl.ARRAY_BUFFER,lines,gl.STREAM_DRAW);
    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
@@ -1841,7 +1843,7 @@ function createScene(canvas){
 // One periodic world volume. Only the outer shell wraps as the camera moves.
 // Wind is integrated so changing direction never teleports existing streaks.
 function createStorm(now,random=Math.random){
- const drops=Array.from({length:6000},()=>({
+ const drops=Array.from({length:9000},()=>({
   x:random()*24,y:random()*24,z:random()*24,
   speed:6+random()*8,trail:.012+random()*.023,
   phase:random()*6.283,rate:1+random()*2,drag:.58+random()*.4,
@@ -1874,7 +1876,7 @@ function createStorm(now,random=Math.random){
   },
   lines(eye,count){
    let i=0;
-   for(let j=0;j<count;j++){
+   for(let j=0;j<Math.min(count,drops.length);j++){
     const d=drops[j],x=wrap(d.x-eye[0]),y=wrap(d.y-eye[1]),z=wrap(d.z-eye[2]);
     const r2=x*x+y*y+z*z;
     if(r2>=144||r2<.64||eye[1]+y<0)continue;
