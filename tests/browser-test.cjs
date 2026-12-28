@@ -17,6 +17,25 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   assert.equal(await ev('isSecureContext'),true);
   // Isolate from any real HID device the host exposes on first activation.
   await ev("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});pollDevices();$('controller').value='';$('controller').dispatchEvent(new Event('change'))");
+  if(process.argv.includes('--aux-only')){
+   await cdp('Emulation.setFocusEmulationEnabled',{enabled:true});
+   assert.ok(await ev(`(async()=>{
+    const p={id:'AUX',index:0,connected:true,axes:[0,0,0,0,1],buttons:[{pressed:false}]};
+    Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[p]});pollDevices();
+    for(const [k,v] of [['controller','0'],['aux-pause','+4'],['aux-reset','b0']]){
+     $(k).value=v;$(k).dispatchEvent(new Event('change'));
+    }
+    const tick=async()=>{for(let i=0;i<4;i++)await new Promise(requestAnimationFrame)};
+    $('start').click();await tick();if(!running||$('aux').hidden)throw Error("Unexpected AUX edge");
+    p.axes[4]=0;await tick();p.axes[4]=1;await tick();if(running)throw Error("Unexpected AUX edge");
+    p.axes[4]=0;await tick();p.axes[4]=1;await tick();if(!running)throw Error("Unexpected AUX edge");
+    p.buttons[0].pressed=true;await tick();if(running||sim.elapsed)throw Error("Unexpected AUX edge");
+    $('start').click();await tick();return running;
+   })()`));
+   await cdp('Page.reload');await wait(900);
+   assert.ok(await ev("$('aux-pause').value==='+4'&&$('aux-reset').value==='b0'"));
+   assert.deepEqual(errors,[]);console.log('PASS AUX');return;
+  }
   if(process.argv.includes('--wind-only')){
    const check=await ev(`(()=>{
     const select=(id,v)=>{$(id).value=v;$(id).dispatchEvent(new Event('change'))};

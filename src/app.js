@@ -14,6 +14,32 @@ function readSetting(key){
   return null;
  }
 }
+const aux=[$('aux-pause'),$('aux-reset')];
+let latch=[];
+for(const select of aux){
+ select.add(new Option('Отключено',''));
+ for(let i=0;i<32;i++){
+  select.add(new Option('Axis '+i+' +','+'+i));
+  select.add(new Option('Axis '+i+' −','-'+i));
+  select.add(new Option('Кнопка '+i,'b'+i));
+ }
+ select.onchange=()=>{
+  const other=aux.find(a=>a!==select);
+  if(other.value===select.value)other.value='';
+  latch=[];save();
+ };
+}
+function pollAux(p){
+ if(!p||document.hidden||!document.hasFocus()||$('hangar').open||$('releases').open){latch=[];return}
+ const edges=aux.map(({value},i)=>{
+  const n=Number(value.slice(1)),b=p.buttons?.[n],was=latch[i];
+  const v=!value?0:value[0]==='b'?(b?.pressed?1:b?.value??(b?0:undefined)):p.axes[n]*(value[0]==='-'?-1:1);
+  latch[i]=Number.isFinite(v)?v>(was?.32:.65):undefined;
+  return was===false&&latch[i]===true;
+ });
+ if(edges[1])reset();
+ else if(edges[0])running?pause():play();
+}
 function loadSettings(){
  let data=readSetting(settingsKey);
  if(!data||typeof data!=='object'||Array.isArray(data)){
@@ -30,6 +56,7 @@ function loadSettings(){
   }
   select.value=Array.from(select.options).some(o=>o.value===data[id])?data[id]:select.options[0].value;
  }
+ aux.forEach((a,i)=>{a.value=data.aux?.[i]||'';if(!a.value||i&&a.value===aux[0].value)a.value=''});
  const axes=G.defaults();
  for(const name of Object.keys(axes)){
   const a=data.axes?.[name];
@@ -117,11 +144,12 @@ let padUnavailable=false,preferredId=touch.checked?null:preferences.device,activ
 function save(){
  // Persist only explicit preferences. Flight state and Gamepad indices are transient.
  const data={touchInvert:invertTouch.checked,touch:touch.checked,weather:$('weather').value,wind:$('wind').value,windGusts:$('wind-gusts').checked,quality:$('quality').value,shadows:$('shadows').checked,place:$('place').value,model:$('model').value,mode:$('mode').value,view,
-  axes:input,invert:invertKeys.checked,device:preferredId,level:Number($('volume').value),
+  aux:aux.map(a=>a.value),axes:input,invert:invertKeys.checked,device:preferredId,level:Number($('volume').value),
   muted:$('mute').getAttribute('aria-pressed')==='true'};
  try{localStorage.setItem(settingsKey,JSON.stringify(data))}catch{unavailable()}
 }
 function refreshPitch(){
+ latch=[];$('aux').hidden=padIndex===null;
  if(!running)clearSticks();
  const keyboard=padIndex===null&&!touch.checked;
  controlHint();deviceStatus();
@@ -153,7 +181,7 @@ function buildAxes(){
  };$('axes').append(el)}
  refreshPitch();
 }
-buildAxes();$('defaults').onclick=()=>{input=G.defaults();buildAxes();save()};
+buildAxes();$('defaults').onclick=()=>{input=G.defaults();aux.forEach(a=>a.value='');latch=[];buildAxes();save()};
 function pads(){
  try{
   const list=Array.from(navigator.getGamepads()).filter(p=>p&&p.connected!==false);
@@ -243,6 +271,7 @@ window.addEventListener('keyup',e=>key.delete(e.code));window.addEventListener('
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)pause()});
 const pressed=k=>key.has(k)?1:0;
 function getControls(dt){const p=pads().find(i=>i.index===padIndex&&i.id===activeId);
+ pollAux(p);
  $('axis-info').textContent=p?'Доступно осей: '+p.axes.length+'. Двигай стиками и выбери соответствующую ось.':touch.checked?'Активны экранные стики.':'Настройки осей сохраняются в браузере. Подключи джойстик для проверки.';
  if(p){if($('raw-panel').open) $('raw-axes').textContent=Array.from(p.axes,(v,i)=>'Axis '+i+': '+(Number.isFinite(v)?v.toFixed(2):'—')).join('  ·  ');return G.controls(p.axes,input)}
  $('raw-axes').textContent='Нет данных';
@@ -355,6 +384,7 @@ function controlHint(){
 $('place').onchange=$('model').onchange=()=>{setup();save()};
 $('clear-settings').onclick=()=>{
  pause();
+ aux.forEach(a=>a.value='');
  for(const id of ['place','model','mode','quality','weather','wind'])$(id).selectedIndex=0;
  $('shadows').checked=true;$('wind-gusts').checked=false;resize();previous='';
  view='chase';padIndex=activeId=preferredId=null;deviceSignature=null;
