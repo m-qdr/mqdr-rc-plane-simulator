@@ -34,7 +34,7 @@ function createScene(canvas){
  uniform mat3 modelAxes;
  uniform vec3 modelCenter;
  uniform float weather,ticks,drift,jade;
- uniform float layer,indoor,detail,castEnabled,opacity;
+ uniform float layer,indoor,detail,castEnabled,opacity,urban;
  vec3 skyColor(vec3 v){
    float sun=max(0.,dot(v,normalize(vec3(.42,.24,1.))));
    vec3 base=mix(vec3(1.,.83,.63),vec3(.18,.56,.85),smoothstep(-.04,.36,v.y));
@@ -150,6 +150,23 @@ function createScene(canvas){
        }else{
         c*=1.-nearFade*(.28*max(0.,.47-aggregate)+.11*smoothstep(.62,.85,wear));
        }
+     }
+   }
+   if(urban>.5&&detail>1.5&&dist<55.){
+     float fade=1.-smoothstep(9.,55.,dist);
+     float lateral=abs(p.x);
+     if(lateral>8.&&lateral<12.&&c.r>.46&&c.b<.87){
+       vec2 grid=vec2(lateral-8.,p.y)*vec2(2.,1.);
+       float cell=texture2D(grain,(floor(grid)+.5)/256.).b;
+       vec2 joint=abs(fract(grid)-.5);
+       float gap=smoothstep(.468,.499,max(joint.x,joint.y));
+       c*=1.+fade*(.14*(cell-.5)-.28*gap-.14*step(lateral,8.25));
+     }else if(lateral<8.&&c.r<.48){
+       float strip=abs(lateral-3.6);
+       float edge=smoothstep(7.38,7.52,lateral);
+       float film=texture2D(grain,p*vec2(.32,.017)).r;
+       c*=1.+fade*(.12*(film-.5)-.17*edge-.15*(1.-smoothstep(.01,.048,strip)));
+       c+=vec3(.055,.066,.08)*fade*(1.-smoothstep(.22,.89,strip))*(1.-film);
      }
    }
    if(indoor<.5&&castEnabled>.5){
@@ -297,6 +314,23 @@ function createScene(canvas){
          float tile=texture2D(materials,p.xz*.14).a;
          c*=1.+(1.23*(tile-.5)+.21*(texture2D(grain,p.xz*.08).r-.5))*fine;
          c+=vec3(.1,.15,.19)*smoothstep(.52,.81,tile)*fine;
+       }else if(urban>.5&&abs(p.x)>25.&&(mat<2.5||abs(mat-8.)<.25)){
+         // Align glass, inset frames and blinds with the 5-unit storeys.
+         vec2 bay=vec2(wall.x*.5,(p.y-4.)*.2);
+         vec2 f=fract(bay)*vec2(1.,2.5);
+         float room=texture2D(grain,(floor(bay)+.5)/256.).b;
+         float rim=min(min(f.x,1.-f.x),min(f.y,1.-f.y));
+         float light=smoothstep(-.27,.34,v.y+.12*(room-.5));
+         vec3 sky=mix(vec3(.095,.18,.24),vec3(.64,.83,.91),light);
+         float blind=smoothstep(.47,.51,f.y-.63*room);
+         vec3 inside=mat>7.?vec3(1.,.72,.39):vec3(.19,.31,.38);
+         inside*=.46+.35*room+.4*blind;
+         vec3 pane=mix(inside,sky,mat>7.?.27:.48+.27*room);
+         pane+=vec3(.12,.14,.14)*smoothstep(.38,.66,texture2D(grain,wall*.015+v.xy*.28).r);
+         pane*=.67+.33*smoothstep(.025,.21,1.-f.y);
+         pane=mix(vec3(.08,.13,.17),pane,smoothstep(.013,.037,rim));
+         pane+=vec3(.17,.19,.2)*(1.-smoothstep(.0,.019,abs(f.y-.044)));
+         c=mix(c,pane,fine);
        }else if(mat<2.5){
          vec2 pane=wall*vec2(.56,.52);
          float mullion=1.-smoothstep(.018,.056,abs(fract(pane.x)-.5));
@@ -317,11 +351,64 @@ function createScene(canvas){
          c*=mix(vec3(.47,.64,.76),vec3(1.19,1.12,.89),smoothstep(.24,.74,volume));
          c*=1.+fine*(leaf-.49)*1.2;
          c+=vec3(.22,.16,.025)*smoothstep(.55,.8,volume+.17*(leaf-.5));
+       }else if(mat>9.5||abs(mat-6.)<.25){
+         // Roof membranes. Use the same tower grid and footprint as the mesh.
+         float row=floor(p.z/46.+.5);
+         vec2 uv=vec2(mod(abs(p.x)-42.+24.,48.)-24.,p.z-row*46.);
+         vec2 extent=vec2(11.+2.*mod(row*row,3.),12.);
+         vec2 slab=uv/vec2(1.5,3.);
+         vec2 joint=abs(fract(slab)-.5);
+         float noise=texture2D(grain,(floor(slab)+.5)/256.).b;
+         c*=1.+fine*(.13*(noise-.5)-.21*smoothstep(.47,.5,max(joint.x,joint.y)));
+         if(mat<9.){
+           vec2 gap=abs(uv)-extent*.6;
+           float ao=1.-smoothstep(0.,1.65,length(max(gap,vec2(0.))));
+           vec2 sun=vec2(1.,2.34);
+           // Swept rectangle: the two axes plus the shadow's side normal.
+           vec2 axis=normalize(vec2(sun.y,-sun.x));
+           vec2 delta=uv+sun*.5;
+           vec2 q=abs(delta)-extent*.6-sun*.5;
+           float side=abs(dot(delta,axis))-dot(extent*.6,abs(axis));
+           float shade=1.-smoothstep(-.12,.38,max(side,max(q.x,q.y)));
+           c*=1.-.32*ao*castEnabled;
+           c*=mix(vec3(1.),vec3(.58,.67,.79),castEnabled*shade);
+         }else extent*=.6;
+         float edge=min(extent.x-abs(uv.x),extent.y-abs(uv.y));
+         c*=1.-fine*.26*(1.-smoothstep(.06,.22,edge));
+       }else if(abs(mat-9.)<.25){
+         float vent=abs(fract(wall.x*.5)-.5);
+         float rib=.5+.5*cos(p.y*44.)*(1.-smoothstep(16.,48.,dist));
+         c*=1.+fine*(.4*(rib-.5)- .29*smoothstep(.43,.49,vent));
+       }else if(abs(mat-7.)<.25){
+         // Frosted clerestories with a soft horizon and recessed glazing bars.
+         bool large=indoor>2.;
+         float height=large?fract((p.y-8.)*.2):clamp((p.y-3.1)/2.3,0.,1.);
+         float side=abs(p.x)>(large?35.:7.8)?p.z:p.x;
+         vec2 pane=vec2(side*(large?.66:1.),height*(large?3.:2.));
+         float room=texture2D(grain,(floor(pane)+.5)/256.).b;
+         vec2 edge=abs(fract(pane)-.5);
+         float frame=smoothstep(.465,.497,max(edge.x,edge.y));
+         vec3 light=mix(vec3(.39,.63,.72),vec3(.80,.89,.95),smoothstep(-.28,.68,v.y+height*.38));
+         light+=vec3(.085,.065,.035)*smoothstep(.31,.92,room);
+         c=mix(c,light*(large?.84:.95)*(.77+.23*smoothstep(.0,.16,height))*(1.-.53*frame),fine);
        }else{
          float grit=texture2D(materials,wall*.14).g;
          vec2 seam=abs(fract(wall/vec2(2.5,2.5))-.5);
          c*=1.+fine*((grit-.5)*.18-.12*smoothstep(.476,.5,max(seam.x,seam.y)));
          c*=.72+.28*smoothstep(0.,2.,p.y);
+         if(indoor>.5){
+           float side=abs(p.x)>(indoor>2.?35.:7.8)?p.z:p.x;
+           float arch=abs(fract(side/(indoor>2.?10.:4.))-.5);
+           float rafter=1.-smoothstep(.0,.15,arch);
+           float ceiling=indoor>2.?23.:7.;
+           float bounce=smoothstep(.0,1.8,ceiling-p.y)*smoothstep(.0,1.4,p.y);
+           c*=vec3(.66,.73,.82)+vec3(.33,.28,.21)*bounce;
+           c*=1.-fine*.23*rafter;
+           c+=vec3(.16,.135,.08)*bounce*smoothstep(.12,.48,arch);
+         }else if(urban>.5&&abs(p.x)>25.){
+           float band=mod(p.y-1.,5.);
+           c*=1.-fine*.27*(1.-smoothstep(.0,.52,3.-band))*step(band,3.);
+         }
        }
      }
      if(jade>.5&&p.x< -8.&&tint.r>tint.g&&tint.g>tint.b&&abs(tint.r-tint.b)<.17&&dist<90.){
@@ -354,10 +441,10 @@ function createScene(canvas){
      c*=mix(vec3(.75,.83,.98),vec3(1.1,1.035,.94),light);
      if(indoor>2.){
        c*=.89+.11*smoothstep(0.,5.,p.y);
-       if(c.b>.7&&c.g>.62)c+=vec3(.13,.16,.19);
+       if(c.b>.7&&c.g>.62&&abs(mat-7.)>.25)c+=vec3(.13,.16,.19);
        c=mix(c,vec3(.65,.78,.85),.18*smoothstep(10.,125.,dist));
      }else if(indoor>.5){
-       if(c.b>.73&&c.b>c.r*1.04)c+=vec3(.09,.12,.14);
+       if(c.b>.73&&c.b>c.r*1.04&&abs(mat-7.)>.25)c+=vec3(.09,.12,.14);
        c*=.82+.11*smoothstep(.0,3.,p.y);
      }else{
        if(p.y<71.&&abs(p.x)<220.&&c.b>c.r*1.28&&c.b>c.g*1.08&&p.y>1.){
@@ -533,8 +620,9 @@ function createScene(canvas){
   w/=2;d/=2;
   face(c,1,[x-w,y,z-d],[x+w,y,z-d],[x+w,y,z+d],[x-w,y,z+d]);
  }
- function box(x,y,z,w,h,d,c){
-  rect(x,y+h,z,w,d,c);rect(x,y,z,w,d,c&0xeeeeee);
+ function box(x,y,z,w,h,d,c,top=c,bottom=true){
+  rect(x,y+h,z,w,d,top);
+  if(bottom)rect(x,y,z,w,d,c&0xeeeeee);
   w/=2;d/=2;
   for(const a of [-1,1]){
    const X=x+a*w,Z=z+a*d;
@@ -591,6 +679,13 @@ function createScene(canvas){
     g.lineTo(r-u,a-v);g.lineTo(r,a);g.lineTo(r,b);g.fill();
    }
    for(const tree of outdoors){
+    if(quality==='high'||quality==='ultra'){
+     const r=tree.h*.43;
+     const shade=g.createRadialGradient(tree.x,tree.z,0,tree.x,tree.z,r);
+     shade.addColorStop(0,'rgba(0,0,0,.94)');shade.addColorStop(.48,'rgba(0,0,0,.44)');
+     shade.addColorStop(1,'transparent');
+     g.fillStyle=shade;g.fillRect(tree.x-r,tree.z-r,r*2,r*2);g.fillStyle='#000';
+    }
     g.beginPath();g.lineWidth=tree.trunk*2;
     g.moveTo(tree.x,tree.z);g.lineTo(tree.x-tree.h*.29,tree.z-tree.h*.69);g.stroke();
     for(const {x,y,z,r,ry} of tree.lobes){
@@ -754,7 +849,7 @@ function createScene(canvas){
    box(a*(x-.006),0,0,.012,1.25,2*z,0x22777f);
    box(0,0,a*(z-.006),2*x,1.25,.012,0x216c76);
    for(let i=-10;i<=10;i+=4){
-    box(a*(x-.015),3.1,i,.03,2.3,3.2,0xefffff);
+    box(a*(x-.015),3.1,i,.03,2.3,3.2,quality==='low'||quality==='medium'?0xefffff:0x7efffff);
     box(a*(x-.035),3.1,i,.04,2.3,.07,0x537585);
     rect(a*3.5,height-.015,i,2.3,.42,white);
    }
@@ -803,7 +898,7 @@ function createScene(canvas){
  }
  function gliderHangar(){
   const {x:X,z:Z,height:H}=RCGame.gliderHall;
-  const steel=0x213c50,blue=0x126379,amber=0xffae38,glass=0xbceaff;
+  const steel=0x213c50,blue=0x126379,amber=0xffae38,windowTag=quality==='high'||quality==='ultra'?0x7000000:0,glass=windowTag|0xbceaff;
   // A continuous grid at the flight ceiling, with open trusses above it.
   rect(0,H+3.4,0,2*X+2,2*Z+2,0x536d80);
   for(let z=-55;z<=55;z+=10){
@@ -830,7 +925,7 @@ function createScene(canvas){
     box(a*(X+.19),3.33,z,.38,H-3.33,.62,steel);
     if(z<55){
      for(let j=0;j<3;j++)for(let k=0;k<2;k++)
-      box(a*(X+.34),8+5*k,z+1.98+j*3.02,.12,4.73,2.83,k?glass:0x89c9e2);
+      box(a*(X+.34),8+5*k,z+1.98+j*3.02,.12,4.73,2.83,k?glass:(windowTag|0x89c9e2));
      box(a*(X+.17),6.9,z+5,.28,.24,9.45,steel);
      box(a*(X+.17),18.2,z+5,.28,.29,9.45,steel);
     }
@@ -1129,9 +1224,11 @@ function createScene(canvas){
    road();
    for(const b of RCGame.buildings){
     const {x,z,w,d,h}=b;
-    box(x,0,z,w,h,d,[0x81acbf,0xe7aa82,0x849bb5,0xdce1d4][h%4]|0x5000000);
+    const facade=[0x81acbf,0xe7aa82,0x849bb5,0xdce1d4][h%4]|0x5000000;
+    const detailed=quality==='high'||quality==='ultra';
+    box(x,0,z,w,h,d,facade,detailed?0x6a5a89f:facade);
     const trim=[0x177979,0xeb854c,0x293e57,0xd8b677][h%4];
-    box(x,h,z,w*.6,2,d*.6,ink);
+    box(x,h,z,w*.6,2,d*.6,detailed?0x94b6169:ink,detailed?0xa697c81:ink,false);
     box(x,h-.6,z,w+.26,.56,d+.26,trim);
     if(h%2===0)box(x,3.3,z,w+.28,.49,d+.28,trim);
     // Window strips only need the exterior faces, not solid overlapping floors.
@@ -1153,7 +1250,7 @@ function createScene(canvas){
       if(h%3===0)box(x,y-.44,z,w+.27,.4,d+.27,white);
       for(let j=-9;j<=7;j+=4)if(Math.sin(y*11+j+x*.7)>.49){
        const L=z+j+.72;
-       face(0xffcf81,1,[X,y,L],[X,y+1.94,L],[X,y+1.94,L+2.9],[X,y,L+2.9]);
+       face(detailed?0x8ffcf81:0xffcf81,1,[X,y,L],[X,y+1.94,L],[X,y+1.94,L+2.9],[X,y,L+2.9]);
       }
      }
      box(x-w*.36,0,z-d/2-.18,1.15,h,.2,trim);
@@ -1501,6 +1598,7 @@ function createScene(canvas){
   gl.uniform2f(uniform('sceneSize'),canvas.width,canvas.height);
   // Ground and opaque solids own depth. Water is composited later.
   const shadow=plane(s,axes),total=upload(craft,gl.DYNAMIC_DRAW);
+  gl.uniform1f(uniform('urban'),place==='city'?1:0);
   gl.uniform1f(uniform('jade'),place==='china'?1:0);
   gl.uniform1f(uniform('weather'),RCGame.outdoors(place)?({cloud:1,rain:2,fog:3}[s.weather]||0):0);
   gl.uniform1f(uniform('ticks'),s.elapsed);

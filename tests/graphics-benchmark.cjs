@@ -30,6 +30,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   const levels=(process.env.RC_BENCH_LEVELS||'low,medium,high,ultra').split(',');
   const renderer=await ev(`(()=>{const gl=canvas.getContext('webgl'),ext=gl.getExtension('WEBGL_debug_renderer_info');return {renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),vendor:ext?gl.getParameter(ext.UNMASKED_VENDOR_WEBGL):gl.getParameter(gl.VENDOR),browser:navigator.userAgent,dpr:devicePixelRatio}})()`);
   console.log(renderer);
+  if(process.env.RC_ARCH){await require('./architecture.cjs')(ev,process.env.RC_ARCH);assert.deepEqual(errors,[]);return;}
   if(process.env.RC_TILES){
    await ev('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
    await require('../experiments/c3/capture.cjs')(ev,process.env.RC_TILES,process.env.RC_STATE);
