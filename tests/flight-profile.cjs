@@ -1,18 +1,22 @@
 // Invoked by graphics-benchmark through CDP. No hooks in production.
 const fs=require('node:fs'),assert=require('node:assert/strict');
 async function flight(scene,count,probe){
- const city=scene==='roof',splash=scene==='splash';
- for(const [id,value] of Object.entries({weather:'clear',wind:'0',quality:'ultra',model:'dart',place:city?'city':'china'})){
+ const field=scene==='field',city=scene==='roof',splash=scene==='splash';
+ for(const [id,value] of Object.entries({weather:'clear',wind:'0',quality:'ultra',model:'dart',place:field?'field':city?'city':'china'})){
   $(id).value=value;$(id).dispatchEvent(new Event('change'));
  }
  $('overlay').hidden=true;
  const raf=()=>new Promise(requestAnimationFrame);
  await raf();await raf();
  const gl=canvas.getContext('webgl'),ext=gl.getExtension('EXT_disjoint_timer_query');
+ if(canvas.dataset.tiles){
+  for(let i=0;i<180&&canvas.dataset.tiles==='loading';i++)await raf();
+  if(canvas.dataset.tiles!=='ready')throw Error('candidate unavailable');
+ }
  const {width:w,height:h}=canvas,rect=canvas.getBoundingClientRect();
  const size={w,h,css:[rect.width,rect.height],scale:[w/rect.width,h/rect.height],dpr:devicePixelRatio};
  const z=splash?-45:-60,[l,r]=G.valley.riverBounds(z);
- const initial={...sim,x:city?42:splash?(l+r)/2:0,y:city?75:splash?2:8,z:city?-72:z,ground:false,
+ const initial={...sim,x:field?11:city?42:splash?(l+r)/2:0,y:field?3:city?75:splash?2:8,z:city?-72:z,ground:false,
   heading:0,speed:14,throttle:.72,pitch:splash?-.5:0,vy:splash?-12:0,mode:splash?'acro':'angle',elapsed:1.2};
  const pending=[],gpu=[],intervals=[],positions=[];
  let disjoint=false;
@@ -71,7 +75,7 @@ async function flight(scene,count,probe){
    }
   }finally{gl.disable(gl.SCISSOR_TEST);gl.bindFramebuffer=bind;gl.drawArrays=draw}
  }
- return {scene,size,intervals,positions,gpu:disjoint?[]:gpu,timer:!!ext,disjoint,costs,vertices,error:gl.getError()};
+ return {scene,tiles:canvas.dataset.tiles,size,intervals,positions,gpu:disjoint?[]:gpu,timer:!!ext,disjoint,costs,vertices,error:gl.getError()};
 }
 function stats(values){
  const a=values.flat().sort((x,y)=>x-y),p=q=>+a[Math.ceil(q*a.length)-1].toFixed(2);
@@ -80,7 +84,7 @@ function stats(values){
 }
 module.exports=async(ev,renderer)=>{
  const out=process.env.RC_PROFILE,rows=[];
- for(const scene of ['river','splash','roof']){
+ for(const scene of (process.env.RC_FIELD_PASS?['field','river','splash','roof']:['river','splash','roof'])){
   const r=await ev('('+flight+')('+JSON.stringify(scene)+',72,'+(process.env.RC_PROBE==='1')+')');
   assert.equal(r.error,0);assert.deepEqual(...r.positions);
   r.rafStats=stats(r.intervals);r.gpuStats=stats(r.gpu);

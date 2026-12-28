@@ -9,3 +9,6 @@
 /node_modules/
 /.npm-cache/
 /tests/rc-field-browser-*/
+
+# Isolated local texture experiment
+/.c3/

@@ -14,6 +14,12 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   const pair=process.env.RC_PAIR && require('./material-pair.cjs');
   const flightTest=!!pair||process.env.RC_FLIGHT==='1';
   const entry=pair?pair.fixture(root):process.env.RC_ENTRY;
+  if(process.env.RC_TILES)await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
+   addEventListener('load',()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    const gl=canvas.getContext('webgl');
+    gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+    window.c3First=performance.now();
+   })))`});
   await cdp('Runtime.enable');await cdp('Page.enable');await cdp('Page.navigate',{url:pathToFileURL(path.resolve(entry||path.join(__dirname,'..','index.html'))).href});
   for(let i=0;i<40;i++){if(await ev('document.readyState==="complete" && !!window.RCGame'))break;await wait(100)}
   assert.equal(await ev('typeof navigator.getGamepads'),'function');
@@ -24,6 +30,11 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   const levels=(process.env.RC_BENCH_LEVELS||'low,medium,high,ultra').split(',');
   const renderer=await ev(`(()=>{const gl=canvas.getContext('webgl'),ext=gl.getExtension('WEBGL_debug_renderer_info');return {renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),vendor:ext?gl.getParameter(ext.UNMASKED_VENDOR_WEBGL):gl.getParameter(gl.VENDOR),browser:navigator.userAgent,dpr:devicePixelRatio}})()`);
   console.log(renderer);
+  if(process.env.RC_TILES){
+   await ev('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+   await require('../experiments/c3/capture.cjs')(ev,process.env.RC_TILES,process.env.RC_STATE);
+   assert.deepEqual(errors,[]);return;
+  }
   if(process.env.RC_PROFILE){await require("./flight-profile.cjs")(ev,renderer);assert.deepEqual(errors,[]);return;}
   const activation=pair?await pair.measure(ev,entry):null;
   if(pair)console.log(activation);
