@@ -201,6 +201,22 @@ function createScene(canvas){
    return c+vec3(.76,.87,1.)*lightning.z*(.06+.21*glow+.56*arc*facing);
  }
  void main(){
+   if(layer==6.){
+     // G runs from -1 to +1 across the two diverging arms. The wave
+     // fronts behind the source bow inward between the Kelvin cusps.
+     vec2 world=(eye+ray).xz;
+     vec2 grainWave=texture2D(grain,world*.61+vec2(.04,-.05)*ticks).rg;
+     float side=abs(tint.g);
+     float d=side+.14*(grainWave.r-.5)+.026*sin(tint.b*11.+ticks*3.+tint.g);
+     float rim=1.-smoothstep(.026,.165,abs(d-.79));
+     float trough=1.-smoothstep(.02,.15,abs(d-.62));
+     float phase=tint.b*7.7+side*side*3.8+grainWave.g*2.7-ticks*2.4;
+     float arc=smoothstep(.34,.96,cos(phase))*(1.-smoothstep(.5,.91,side));
+     float foam=rim*(.2+.78*grainWave.g)+arc*.35;
+     float strength=(foam+trough*.26)*(1.-smoothstep(.89,1.,side));
+     vec3 crest=mix(vec3(.025,.18,.22),vec3(.87,.98,.95),smoothstep(.0,.42,foam));
+     gl_FragColor=vec4(crest,tint.r*strength);return;
+   }
    if(layer==5.){gl_FragColor=vec4(.8,.9,1.,tint.r);return;}
    if(layer==2.){gl_FragColor=vec4(tint,opacity);return;}
    vec3 v=normalize(ray);
@@ -1675,6 +1691,36 @@ function createScene(canvas){
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.uniform1i(uniform('reflectionMap'),3);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,t.texture);gl.activeTexture(gl.TEXTURE0);
   return ok;
  }
+ const wakeBuffer=gl.createBuffer();
+ function kelvin(s){
+  const log=s.wake;
+  if(!log?.length)return;
+  // Local translucent ribbons just below the sheet. Opaque banks, the
+  // platform and shallow bottom depth-test them away without screen masks.
+  function vertex(a,foot,side,shift){
+   const age=Math.max(0,s.elapsed-a.at),d=age*a.speed;
+   const fade=Math.max(0,1-age/RCGame.wakeLife);
+   const spread=side*(.052+d*.447); // main crest at .79 => tan(19.47°)
+   data.push(foot.x+a.nx*spread+a.nz*shift,-.003,foot.z+a.nz*spread-a.nx*shift,
+    foot.power*fade*fade/(1+.095*d),side,d);
+  }
+  for(let i=0;i<log.length;i++){
+   const b=log[i],a=b.link&&i?log[i-1]:b;
+   if(a===b&&log[i+1]?.link)continue;
+   if(s.elapsed-b.at>=RCGame.wakeLife)continue;
+   for(let j=0;j<b.feet.length;j++){
+    const u=a.feet[j],v=b.feet[j];
+    if(!u.power&&!v.power)continue;
+    const tail=a===b?.09:0;
+    vertex(a,u,-1,tail);vertex(a,u,1,tail);vertex(b,v,1,0);
+    vertex(a,u,-1,tail);vertex(b,v,1,0);vertex(b,v,-1,0);
+   }
+  }
+  if(data.length){
+   const n=upload(wakeBuffer,gl.STREAM_DRAW);
+   gl.uniform1f(layer,6);draw(wakeBuffer,n);
+  }
+ }
  function splash(s,cam){
   const event=s.waterImpact,age=event?s.elapsed-event.at:Infinity;
   if(age<0||age>2.7)return;
@@ -1825,7 +1871,7 @@ function createScene(canvas){
   if(RCGame.water(place)){
    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
    gl.depthMask(false);gl.uniform1f(layer,1);draw(waterBuffer,waterCount);
-   gl.uniform1f(layer,0);draw(sprayBuffer,sprayCount);splash(s,cam);
+   kelvin(s);gl.uniform1f(layer,0);draw(sprayBuffer,sprayCount);splash(s,cam);
    gl.depthMask(true);gl.disable(gl.BLEND);
   }
   if(storm){

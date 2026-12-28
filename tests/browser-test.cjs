@@ -182,6 +182,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
    if(process.argv.includes('--save-platform'))for(const k of ['start','edge'])fs.writeFileSync('comparisons/platform-raised-'+k+'.jpg',Buffer.from(check[k],'base64'));
    assert.deepEqual(errors,[]);console.log('PASS: raised platform in Chrome, spawn and actual water entry off the edge');return;
   }
+  if(process.argv.includes('--wake-only')){await require('./wake-browser.cjs')(ev);assert.deepEqual(errors,[]);return;}
   if(process.argv.includes('--water-only')){
    for(const place of ['china','lake']){
     const water=await ev(`((place)=>{

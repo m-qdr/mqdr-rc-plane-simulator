@@ -340,7 +340,7 @@
     // Keep samples independent of render frequency and bounded in memory.
     const prior=log.at(-1),link=s.trailing&&prior&&s.elapsed-prior.at<.12;
     const sample={at:s.elapsed,feet,nx:dz/length,nz:-dx/length,speed:Math.min(24,speed),link:!!link};
-    if(link&&prior.link&&s.elapsed-log.at(-2).at<1/45)log.pop();
+    if(link&&prior.link&&log.length>1&&s.elapsed-log.at(-2).at<1/45)log.pop();
     log.push(sample);s.trailing=true;
   }
   function enterWater(s){
@@ -591,7 +591,7 @@
         }
         if(s.model!=='aqua'&&water(s.place)&&s.y<=Math.max(wingReach(s),clearance(s.model)*2)){
           const pool=water(s.place);
-          if(!pool.waterAt(s.x,s.z))continue;
+          if(!pool.waterAt(s.x,s.z)){s.skim=0;continue}
           const limit=skimLimit(s.model),k=scale(s.model);
           // A wingtip, inverted canopy or steep nose can strike before a wheel.
           const hull=k*Math.max(.25,1.32*Math.abs(Math.sin(s.pitch)),upright<0?.58:0);
