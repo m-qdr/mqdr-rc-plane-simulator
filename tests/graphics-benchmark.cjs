@@ -24,6 +24,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   const levels=(process.env.RC_BENCH_LEVELS||'low,medium,high,ultra').split(',');
   const renderer=await ev(`(()=>{const gl=canvas.getContext('webgl'),ext=gl.getExtension('WEBGL_debug_renderer_info');return {renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),vendor:ext?gl.getParameter(ext.UNMASKED_VENDOR_WEBGL):gl.getParameter(gl.VENDOR),browser:navigator.userAgent,dpr:devicePixelRatio}})()`);
   console.log(renderer);
+  if(process.env.RC_PROFILE){await require("./flight-profile.cjs")(ev,renderer);assert.deepEqual(errors,[]);return;}
   const activation=pair?await pair.measure(ev,entry):null;
   if(pair)console.log(activation);
   const rows=[];
