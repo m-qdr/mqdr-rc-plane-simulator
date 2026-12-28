@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
 const root=fs.mkdtempSync(path.join(__dirname,'rc-field-browser-'));
 const chrome=process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const child=spawn(chrome,['--headless=new','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+root,'--window-size=1440,900','about:blank'],{stdio:'ignore'});
+const child=spawn(chrome,['--headless=new',...(process.env.RC_TEST_AUDIO==='1'?[]:['--mute-audio']),...(process.env.RC_TEST_GPU==='auto'?[]:['--use-angle=swiftshader','--enable-unsafe-swiftshader']),'--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+root,'--window-size=1440,900','about:blank'],{stdio:'ignore'});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
 (async()=>{
  try{
@@ -17,6 +17,30 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));let ws;
   assert.equal(await ev('isSecureContext'),true);
   // Isolate from any real HID device the host exposes on first activation.
   await ev("Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});pollDevices();$('controller').value='';$('controller').dispatchEvent(new Event('change'))");
+  if(process.argv.includes('--water-only')){
+   const water=await ev(`(()=>{
+    $('quality').value='high';$('quality').dispatchEvent(new Event('change'));
+    $('place').value='china';$('place').dispatchEvent(new Event('change'));
+    $('weather').value='clear';$('weather').dispatchEvent(new Event('change'));$('overlay').hidden=true;
+    const z=-45,[l,r]=G.valley.riverBounds(z);
+    Object.assign(sim,{x:(l+r)/2,y:2,z,ground:false,vy:-12,speed:14,heading:0,mode:'acro',pitch:-.5});
+    const gl=canvas.getContext('webgl'),p=gl.getParameter(gl.CURRENT_PROGRAM);
+    for(let i=0;i<180&&!sim.inWater;i++)G.step(sim,{},1/60);
+    if(!sim.inWater)return {hit:false};
+    for(let i=0;i<15;i++)G.step(sim,{},1/60);
+    render(sim,'chase',0);
+    const withSplash=canvas.toDataURL('image/jpeg',.9);
+    const reflected=gl.getUniform(p,gl.getUniformLocation(p,'reflectionEnabled'));
+    const saved=sim.waterImpact;sim.waterImpact=null;render(sim,'chase',0);
+    const withoutSplash=canvas.toDataURL('image/jpeg',.9);sim.waterImpact=saved;
+    return {hit:true,depth:G.valley.depthAt(sim.x,sim.z),reflected,visible:withSplash!==withoutSplash,error:gl.getError(),screenshot:withSplash.split(',')[1]};
+   })()`);
+   assert.ok(water.hit&&water.depth>2&&water.reflected===1&&water.visible&&water.error===0,JSON.stringify({...water,screenshot:undefined}));
+   if(process.argv.includes('--save-water'))fs.writeFileSync('comparisons/water-impact.jpg',Buffer.from(water.screenshot,'base64'));
+   await ev("for(let i=0;i<480&&!sim.finished;i++)G.step(sim,{},1/60);render(sim,'chase',0)");
+   assert.ok(await ev("sim.inWater&&sim.finished&&sim.speed===0&&Math.abs(sim.y)<.2&&canvas.getContext('webgl').getError()===0"));
+   assert.deepEqual(errors,[]);console.log('PASS: river impact, visible spray/ripples, actual reflected scene, float and stop');return;
+  }
   if(process.argv.includes('--graphics-only')){
    assert.deepEqual(errors,[]);
    const baseline=process.argv.includes('--baseline');

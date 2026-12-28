@@ -321,3 +321,33 @@ console.log('PASS: five immutable bases, custom traits, paint and invalid settin
   assert.ok(gap>2);
  }
 }
+
+// Regression: a collision must not leave the wreck falling through a solid roof.
+for(const [place,x,z,top] of [
+ ['city',g.buildings[0].x,g.buildings[0].z,g.buildings[0].h+2],
+ ['city',g.homes[0].x,g.homes[0].z,g.homes[0].h+g.homes[0].rise],
+ ['field',g.hangars[0].x,g.hangars[0].z,g.hangars[0].h+g.hangars[0].rise],
+ ['field',g.trees.field[0].x,g.trees.field[0].z,g.trees.field[0].h],
+ ['china',g.valley.peaks[0].x,g.valley.peaks[0].z,g.valley.peaks[0].h]
+]){
+ const s=Object.assign(g.initial(place,'moth'),{x,z,y:top+1,vy:-9,ground:false});
+ let hit=false,min=Infinity;
+ for(let i=0;i<420&&!s.finished;i++){
+  g.step(s,{},1/60);
+  if(s.crashed){hit=true;min=Math.min(min,s.y)}
+ }
+ assert.ok(hit&&s.finished&&min>=top-.08&&s.y>=top-.08,JSON.stringify({place,x,z,top,min,s}));
+}
+{
+ const v=g.valley,z=-45,[l,r]=v.riverBounds(z),x=(l+r)/2;
+ assert.ok(v.depthAt(x,z)>2&&v.depthAt(l+.03,z)<.2&&v.depthAt(l-.03,z)===0);
+ const s=Object.assign(g.initial('china','breeze'),{x,z,y:2,ground:false,vy:-12,speed:14,heading:0,mode:'acro',pitch:-.5});
+ let entrySpeed,min=Infinity;
+ for(let i=0;i<480&&!s.finished;i++){
+  g.step(s,{},1/60);
+  if(s.inWater){entrySpeed??=s.speed;min=Math.min(min,s.y);assert.ok(s.y>=g.clearance(s.model)-v.depthAt(s.x,s.z)-1e-8)}
+ }
+ assert.ok(s.crashed&&s.inWater&&s.finished&&s.waterImpact.energy>3&&entrySpeed>0&&min<0&&s.speed===0&&!s.ground&&Math.abs(s.y)<.2,JSON.stringify({min,s}));
+ const runway=g.initial('china');assert.equal(v.depthAt(runway.x,runway.z),0);
+}
+console.log('PASS: closed roof and canopy wreck support, swept descent, river bathymetry, impact, buoyancy and drag');

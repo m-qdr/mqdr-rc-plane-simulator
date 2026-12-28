@@ -34,7 +34,7 @@ npm run test:dist
 
 ## Проверки
 
-Нужны Node.js 24 и Chrome. На Mac запускайте браузерные проверки только в режиме `--headless=new` с отдельным временным профилем. Скрипты открывают локальные файлы без HTTP-сервера.
+Нужны Node.js 24 и Chrome. На Mac запускайте браузерные проверки только в режиме `--headless=new` с отдельным временным профилем. Скрипты открывают локальные файлы без HTTP-сервера. Звук браузера выключен по умолчанию (`--mute-audio`); только для явного прослушивания задайте `RC_TEST_AUDIO=1`. Для измерения реального GPU задайте `RC_TEST_GPU=auto` (проверяйте имя рендерера в отчёте).
 
 ```sh
 node tests/tests.cjs
@@ -42,6 +42,7 @@ node scripts/sync-changelog.cjs
 TMPDIR="$PWD" node tests/browser-test.cjs --releases-only
 TMPDIR="$PWD" node tests/browser-test.cjs
 TMPDIR="$PWD" node tests/keyboard-test.cjs
+RC_TEST_GPU=auto RC_BENCH_OUT=comparisons/local-benchmark node tests/graphics-benchmark.cjs
 ```
 
 ## Как обновить историю

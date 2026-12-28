@@ -27,7 +27,9 @@ function createScene(canvas){
  ${normals?'#extension GL_OES_standard_derivatives : enable\n#define HAS_NORMALS':''}
  precision highp float;
  varying highp vec3 tint,ray;
- uniform sampler2D grain,occlusion,materials;
+ uniform sampler2D grain,occlusion,materials,reflectionMap;
+ uniform vec2 sceneSize;
+ uniform float reflecting,reflectionEnabled,splashFade;
  uniform vec3 eye;
  uniform mat3 modelAxes;
  uniform vec3 modelCenter;
@@ -177,10 +179,20 @@ function createScene(canvas){
    float mat=floor((tint.r+1.)*.125);
    vec3 c=tint-vec3(8.*mat,0.,0.);
    vec3 p=eye+ray;
+   if(reflecting>.5&&p.y<-.01)discard;
+   float alpha=1.;
    // Special valley meshes encode a material number and UVs in the colour slot.
    if(jade>.5&&tint.r>1.9&&mat<.5){
      vec2 uv=tint.gb;
-     if(tint.r>3.5){
+     if(tint.r>5.5){
+       float d=length(uv*2.-1.);
+       gl_FragColor=vec4(.8,.96,1.,splashFade*(1.-smoothstep(.26,1.,d))*.82);return;
+     }else if(tint.r>4.5){
+       float d=length(uv*2.-1.);
+       float ring=1.-smoothstep(.035,.095,abs(d-.8));
+       float inner=1.-smoothstep(.028,.075,abs(d-.47));
+       gl_FragColor=vec4(.82,.98,1.,splashFade*(.74*ring+.32*inner));return;
+     }else if(tint.r>3.5){
        float swirl=texture2D(grain,uv*.56+vec2(ticks*.06,-ticks*.14)).r;
        float cloud=1.-smoothstep(.12,1.,length(uv*2.-1.)+.46*(.5-swirl));
        gl_FragColor=vec4(.88,1.,.99,cloud*(.24+.66*swirl));return;
@@ -202,14 +214,18 @@ function createScene(canvas){
        vec2 flow=p.xz+vec2(.14*sin(p.z*3.+ticks*2.),ticks*.81);
        vec3 ripple=texture2D(grain,flow*vec2(.21,.78)).rgb;
        float reflected=texture2D(grain,(flow+vec2(ripple.g*.95,.08*ripple.b))*vec2(.069,.029)).r;
-       float shore=smoothstep(.81,1.,abs(uv.x*2.-1.));
+       float shore=smoothstep(.79,1.,abs(uv.x*2.-1.));
+       float depth=uv.y*pow(max(0.,sin(uv.x*3.14159265)),.8);
        float light=pow(max(0.,dot(v,normalize(vec3(.38,-.18,1.)))),18.);
        c=mix(vec3(.025,.31,.37),vec3(.29,.78,.71),.52*ripple.r+.47*shore);
        c+=vec3(.78,.89,.88)*smoothstep(.66,.82,ripple.g)*(.18+.9*light);
        c=mix(c,vec3(.035,.175,.18),smoothstep(.43,.72,reflected)*.63);
        c+=vec3(.41,.69,.75)*smoothstep(.5,.92,ripple.b)*(.22+light);
        c+=.12*shore+.17*light;
-       c=mix(c,vec3(.65,.81,.68),smoothstep(.89,1.,shore+.14*(ripple.g-.5)));
+       c=mix(c,vec3(.28,.65,.56),shore*.58);
+       // Depth-dependent absorption exposes the real bed at the shallow shelves.
+       c=mix(c,vec3(.018,.19,.245),.36*smoothstep(.4,4.4,depth));
+       alpha=mix(.28,.94,1.-exp(-depth*1.65));
        if(detail>1.5){
          // Stylized sky reflection breaks across the current at grazing angles.
          float grazing=pow(1.-clamp(abs(v.y),0.,1.),3.);
@@ -218,6 +234,14 @@ function createScene(canvas){
          float sun=smoothstep(.48,.77,crest+.12*(ripple.b-.5));
          c=mix(c,vec3(.64,.86,.91),grazing*(.21+.46*sun));
          c+=vec3(1.,.91,.71)*sun*sun*(.055+.42*light);
+         if(reflectionEnabled>.5){
+           vec2 rippleNormal=(ripple.rg-.5)*vec2(.021,.012);
+           vec2 screen=clamp(gl_FragCoord.xy/sceneSize+rippleNormal*(.35+.65*grazing),vec2(.002),vec2(.998));
+           vec3 mirrored=texture2D(reflectionMap,screen).rgb;
+           float fresnel=.14+.74*grazing;
+           c=mix(c,mirrored,fresnel*(1.-shore*.6));
+           alpha=max(alpha,.55*grazing);
+         }
          if(detail>2.5){
            float lace=texture2D(grain,uvWave*2.1+vec2(.2,ticks*.34)).g;
            c+=vec3(.68,.86,.86)*smoothstep(.68,.87,lace)*(.2+.71*shore);
@@ -352,12 +376,13 @@ function createScene(canvas){
      }else c=mix(c,haze,mist);
      c=drops(c);
    }
-   gl_FragColor=vec4(c,1.);
+   gl_FragColor=vec4(c,alpha);
  }`);
  gl.linkProgram(program);
  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
  gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
- const uniform=k=>gl.getUniformLocation(program,k);
+ const uniforms=new Map();
+ const uniform=k=>{if(!uniforms.has(k))uniforms.set(k,gl.getUniformLocation(program,k));return uniforms.get(k)};
  const xyz=(k,v)=>gl.uniform3fv(uniform(k),v);
  // Packed seamless cloud, grain and grit fields. Mipmaps filter distant detail.
  // Four seamless maps share one mip chain. Stroke masks are generated
@@ -464,19 +489,22 @@ function createScene(canvas){
  buildNoise();
  const layer=uniform('layer');
  const terrain=gl.createBuffer(),craft=gl.createBuffer();
- let quality,shadows,skyEnd;
+ let quality,shadows,skyEnd,groundCount;
  let data=[],place,count,transform=(x,y,z)=>[x,y,z];
  function upload(buffer,usage){
   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),usage);
   const n=data.length/6;data=[];return n;
  }
+ const attributes=['pos','color'].map(key=>gl.getAttribLocation(program,key));
+ let attributeBuffer;
  function draw(buffer,n,start=0){
-  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-  ['pos','color'].forEach((key,i)=>{
-   const a=gl.getAttribLocation(program,key);
-   gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,24,i*12);
-  });
+  if(!n)return;
+  if(attributeBuffer!==buffer){
+   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+   attributes.forEach((a,i)=>{gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,24,i*12)});
+   attributeBuffer=buffer;
+  }
   gl.drawArrays(gl.TRIANGLES,start,n);
  }
  function face(col,light,...points){
@@ -519,7 +547,7 @@ function createScene(canvas){
  // Bake projected silhouettes once per location. Mipmap filtering keeps
  // long shadows stable when viewed at shallow angles.
  const mask=gl.createTexture();
- gl.uniform1i(uniform('occlusion'),1);
+ gl.uniform1i(uniform('occlusion'),1);gl.uniform1i(uniform('reflectionMap'),0);
  function bakeShadows(){
   const outdoors=place==='china'?[]:RCGame.trees[place];
   const size=outdoors&&shadows?(quality==='ultra'&&gl.getParameter(gl.MAX_TEXTURE_SIZE)>=2048?2048:1024):1;
@@ -774,21 +802,40 @@ function createScene(canvas){
   }
   for(let z=-42;z<=42;z+=6)mark(0,z,.23,3,amber);
  }
- const sprayBuffer=gl.createBuffer();
- let sprayCount=0;
+ const sprayBuffer=gl.createBuffer(),waterBuffer=gl.createBuffer(),splashBuffer=gl.createBuffer();
+ let sprayCount=0,waterCount=0;
+ function valleyGround(){
+  const V=RCGame.valley;
+  const land=0x5d8654,bed=0x7e806e;
+  rect(0,0,-1750,6200,2700,land);rect(0,0,1750,6200,2700,land);
+  function row(z){
+   const [l,r]=V.river(z);
+   return Array.from({length:9},(_,i)=>{const u=i/8;return [l+(r-l)*u,-V.crossDepth(u,z),z]});
+  }
+  let a=row(-400);
+  for(let z=-399;z<=400;z++){
+   const b=row(z);
+   face(land,1,[-3100,0,z-1],a[0],b[0],[-3100,0,z]);
+   face(land,1,a[8],[3100,0,z-1],[3100,0,z],b[8]);
+   for(let i=0;i<8;i++)face(bed,.82+.18*Math.abs(i-3.5)/3.5,a[i],a[i+1],b[i+1],b[i]);
+   a=b;
+  }
+  // The takeoff platform is solid and hides the channel where it crosses it.
+  rect(0,0,-83,10,49,0xb27b51);
+ }
  function valleyWater(){
   const solids=data;
   function strip(tag,a,b,c,d){
    for(const v of [a,b,c,a,c,d])data.push(v[0],v[1],v[2],tag,v[3],v[4]);
   }
-  data=decals;
-  function banks(z){return RCGame.valley.river(z).map((x,i)=>[x,0,z,i,0])}
+  data=[];
+  function banks(z){return RCGame.valley.river(z).map((x,i)=>[x,0,z,i,RCGame.valley.crossDepth(.5,z)])}
   let edge=banks(-400);
   for(let z=-399;z<=400;z++){
    const next=banks(z);
    strip(2,edge[0],edge[1],next[1],next[0]);edge=next;
   }
-  data=solids;
+  waterCount=upload(waterBuffer,gl.STATIC_DRAW);data=solids;
   const mist=[];
   for(const fall of RCGame.valley.falls){
    const {x,z,w}=fall;
@@ -958,8 +1005,9 @@ function createScene(canvas){
  }
  function world(){
   const hall=place==='hall'||place==='small',city=place==='city';
-  rect(0,0,0,6200,6200,place==='hall'?0x82949e:hall?0xe5ac70:city?0x789688:place==='china'?0x598655:0x91b967);
-  skyEnd=6;
+  if(place==='china')valleyGround();
+  else rect(0,0,0,6200,6200,place==='hall'?0x82949e:hall?0xe5ac70:city?0x789688:0x91b967);
+  groundCount=skyEnd=data.length/6;
   if(!hall){
    // A faceted sky dome extends past the play area.
    for(let i=0;i<48;i++){
@@ -1280,6 +1328,62 @@ function createScene(canvas){
   transform=(x,y,z)=>[x,y,z];
   return shadowCount;
  }
+ // Half-resolution planar reflection: mirrored camera draws the actual scene,
+ // not a painted reflection. Offscreen render is used only for detailed China.
+ let reflectionTarget;
+ function reflection(eye,cam){
+  const w=Math.min(1024,Math.max(1,Math.round(canvas.width*.5))),h=Math.min(1024,Math.max(1,Math.round(canvas.height*.5)));
+  if(!reflectionTarget){
+   const texture=gl.createTexture(),depth=gl.createRenderbuffer(),framebuffer=gl.createFramebuffer();
+   reflectionTarget={texture,depth,framebuffer,w:0,h:0};
+   gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,texture);
+   for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,axis,gl.CLAMP_TO_EDGE);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+   gl.uniform1i(uniform('reflectionMap'),3);gl.activeTexture(gl.TEXTURE0);
+  }
+  const t=reflectionTarget;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,t.framebuffer);
+  if(t.w!==w||t.h!==h){
+   gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,t.texture);
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+   gl.bindRenderbuffer(gl.RENDERBUFFER,t.depth);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,w,h);
+   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t.texture,0);
+   gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,t.depth);
+   t.w=w;t.h=h;gl.activeTexture(gl.TEXTURE0);
+  }
+  const ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+  if(ok){
+   // Avoid texture feedback even though the reflection branch is disabled.
+   gl.uniform1i(uniform('reflectionMap'),0);
+   gl.viewport(0,0,w,h);gl.clearColor(.44,.77,.94,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+   const mirror=v=>[v[0],-v[1],v[2]];
+   xyz('eye',mirror(eye));for(const k in cam)xyz(k,mirror(cam[k]));
+   gl.uniform1f(uniform('reflecting'),1);gl.uniform1f(layer,0);
+   draw(terrain,count-skyEnd,skyEnd);draw(terrain,skyEnd-groundCount,groundCount);
+   gl.uniform1f(uniform('reflecting'),0);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.uniform1i(uniform('reflectionMap'),3);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,t.texture);gl.activeTexture(gl.TEXTURE0);
+  return ok;
+ }
+ function splash(s,cam){
+  const event=s.waterImpact,age=event?s.elapsed-event.at:Infinity;
+  if(age<0||age>2.7)return;
+  const {x,z,energy}=event,fade=Math.max(0,1-age/2.7);
+  const [l,r]=RCGame.valley.riverBounds(z);
+  const radius=Math.min(Math.max(.12,.22+age*(.8+energy*.10)),Math.max(.15,Math.min(x-l,r-x)*.94));
+  function quad(tag,a,b,c,d){for(const [v,u,w] of [[a,0,0],[b,1,0],[c,1,1],[a,0,0],[c,1,1],[d,0,1]])data.push(...v,tag,u,w)}
+  quad(5,[x-radius,.023,z-radius],[x+radius,.023,z-radius],[x+radius,.023,z+radius],[x-radius,.023,z+radius]);
+  if(age<1.6)for(let i=0;i<(quality==='low'?10:quality==='ultra'?42:26);i++){
+   const a=i*2.39996,velocity=.4+(i%7)*.09+energy*.085;
+   const y=.035+age*(1.3+(i%6)*.18+energy*.10)-4.5*age*age;
+   if(y<0)continue;
+   const center=[x+Math.cos(a)*velocity*age,y,z+Math.sin(a)*velocity*age];
+   if(!RCGame.valley.waterAt(center[0],center[2]))continue;
+   const size=(.055+energy*.003)*(1-age*.3),point=(u,v)=>center.map((c,k)=>c+size*(u*cam.right[k]+v*cam.up[k]));
+   quad(6,point(-1,-1),point(1,-1),point(1,1),point(-1,1));
+  }
+  const n=upload(splashBuffer,gl.DYNAMIC_DRAW);gl.uniform1f(uniform('splashFade'),fade);draw(splashBuffer,n);
+ }
  let tracker;
  return function render(s,view='chase',dt=0){
   if(view==='preview'){
@@ -1326,11 +1430,9 @@ function createScene(canvas){
    cam=basis(tracker.yaw,tracker.pitch,0);
 
   }else tracker=null;
-  gl.viewport(0,0,canvas.width,canvas.height);
-  gl.clearColor(.44,.77,.94,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  xyz('eye',eye);for(const k in cam)xyz(k,cam[k]);
   gl.uniform2f(uniform('scale'),zoom*canvas.height/canvas.width,zoom);
-  // First quad owns ground depth. Paint decals and shadow before any solids.
+  gl.uniform2f(uniform('sceneSize'),canvas.width,canvas.height);
+  // Ground and opaque solids own depth. Water is composited later.
   const shadow=plane(s,axes),total=upload(craft,gl.DYNAMIC_DRAW);
   gl.uniform1f(uniform('jade'),place==='china'?1:0);
   gl.uniform1f(uniform('weather'),RCGame.outdoors(place)?({cloud:1,rain:2,fog:3}[s.weather]||0):0);
@@ -1339,8 +1441,14 @@ function createScene(canvas){
   gl.uniform1f(uniform('indoor'),place==='small'?1:place==='hall'?2.5:0);
   gl.uniform1f(uniform('detail'),quality==='low'?0:quality==='ultra'?3:quality==='high'?2:1);
   gl.uniform1f(uniform('castEnabled'),shadows?1:0);
+  gl.uniform1f(uniform('reflectionEnabled'),0);
+  const reflect=place==='china'&&(quality==='high'||quality==='ultra')&&eye[1]>0&&reflection(eye,cam);
+  gl.uniform1f(uniform('reflectionEnabled'),reflect?1:0);
+  gl.viewport(0,0,canvas.width,canvas.height);
+  gl.clearColor(.44,.77,.94,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  xyz('eye',eye);for(const k in cam)xyz(k,cam[k]);
   gl.uniform1f(layer,1);
-  draw(terrain,6);
+  draw(terrain,groundCount);
   gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
   draw(markings,markCount);
   gl.uniform1f(layer,2);
@@ -1370,12 +1478,14 @@ function createScene(canvas){
    draw(terrain,count-observerEnd,observerEnd);
   }else draw(terrain,count-skyEnd,skyEnd);
   // Opaque surfaces reject hidden sky fragments before cloud shading.
-  if(skyEnd>6)draw(terrain,skyEnd-6,6);
+  if(skyEnd>groundCount)draw(terrain,skyEnd-groundCount,groundCount);
   gl.uniform1f(layer,3);
   if(!fpv)draw(craft,total-shadow,shadow);
   if(place==='china'){
    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-   gl.depthMask(false);draw(sprayBuffer,sprayCount);gl.depthMask(true);gl.disable(gl.BLEND);
+   gl.depthMask(false);gl.uniform1f(layer,1);draw(waterBuffer,waterCount);
+   gl.uniform1f(layer,0);draw(sprayBuffer,sprayCount);splash(s,cam);
+   gl.depthMask(true);gl.disable(gl.BLEND);
   }
  };
 }

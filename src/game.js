@@ -164,18 +164,29 @@
     return [left+.37*Math.sin(z*.83)+.17*Math.cos(z*1.71),
       right+.32*Math.cos(z*.61)-.19*Math.sin(z*1.3)];
   }
+  function riverBounds(z){
+    const i=Math.floor(z),u=z-i,[a,b]=river(i),[c,d]=river(i+1);
+    return [a+u*(c-a),b+u*(d-b)];
+  }
   function waterAt(x,z){
     if(Math.abs(z)>400||Math.abs(x)<=5&&Math.abs(z+83)<=24.5)return false;
-    const i=Math.floor(z),u=z-i,[a,b]=river(i),[c,d]=river(i+1);
-    return x>a+u*(c-a)&&x<b+u*(d-b);
+    const [a,b]=riverBounds(z);return x>a&&x<b;
+  }
+  // Cross section is shared by the rendered bed and crash physics. Shallow
+  // shelves at the banks slope down to the deep channel and plunge pools.
+  const channelDepth=z=>3.1+.65*Math.sin(z*.036)+falls.reduce((d,f)=>d+1.6*Math.exp(-(((z-f.z)/12)**2)),0);
+  function crossDepth(u,z){return channelDepth(z)*Math.sin(Math.PI*clamp(u,0,1))**.8}
+  function depthAt(x,z){
+    if(!waterAt(x,z))return 0;
+    const [a,b]=riverBounds(z);return crossDepth((x-a)/(b-a),z);
   }
   // Keep the rendered water sheet and its clearance tests on the same curve.
   const cascadePoint=({x,z,w,h,r},u,t)=>[x+(u-.5)*w*(.78+.37*t),h*(1-t),
     z+r*.54*Math.exp(-t*12)-t*1.25+.28*Math.sin(u*19+x),u,t];
-  const valley={cascadePoint,towers,spans,wallHit,peaks,pagodas,canes,falls,river,waterAt,hit:valleyHit};
+  const valley={cascadePoint,towers,spans,wallHit,peaks,pagodas,canes,falls,river,riverBounds,crossDepth,depthAt,waterAt,hit:valleyHit};
   function outsideHit(s){
     const city=s.place==='city',r=models[s.model].span/2;
-    if(s.place==='china')return valleyHit(s.x,s.y,s.z,r)||(s.ground&&waterAt(s.x,s.z));
+    if(s.place==='china')return valleyHit(s.x,s.y,s.z,r);
     const near=(b,w=b.w,d=b.d)=>Math.abs(s.x-b.x)<w/2+r&&Math.abs(s.z-b.z)<d/2+r;
     if(s.y<.55+r&&lights.some(b=>near(b)))return true;
     if(city&&buildings.some(b=>near(b)&&(s.y<b.h+r||s.y<b.h+2+r&&near(b,b.w*.6,b.d*.6))))return true;
@@ -196,7 +207,7 @@
   const outdoors=place=>place==='field'||place==='city'||place==='china';
   const initial=(place='field',model='breeze',mode='angle')=>({
     place,model,mode,x:0,y:clearance(model),battery:100,finished:false,z:place==='small'?smallHall.start:place==='hall'?gliderHall.start:-85,heading:0,bank:0,pitch:0,
-    weather:"clear",wind:0,elapsed:0,surfaces:{roll:0,pitch:0,yaw:0},speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,yawRate:0,turn:0,vy:0,spin:0,stall:false
+    weather:"clear",wind:0,elapsed:0,inWater:false,waterImpact:null,surfaces:{roll:0,pitch:0,yaw:0},speed:0,throttle:0,ground:true,crashed:false,rollRate:0,pitchRate:0,yawRate:0,turn:0,vy:0,spin:0,stall:false
   });
   function collision(s){
     if(s.place==='small'||s.place==='hall')return confineRoom(s);
@@ -209,21 +220,76 @@
       vy:obstacle?Math.min(-1,s.vy):Math.max(1.3,-s.vy*.32),
       rollRate:3+Math.abs(s.rollRate),pitchRate:-2.4});
   }
+  function waterContact(s){
+    if(s.place!=='china'||!waterAt(s.x,s.z))return false;
+    const span=models[s.model].span/2;
+    return s.y<=Math.max(clearance(s.model),Math.abs(Math.sin(s.bank))*span+.25*scale(s.model));
+  }
+  function enterWater(s){
+    if(s.inWater)return;
+    const energy=clamp(Math.hypot(s.speed,s.vy),.5,35);
+    if(!s.crashed){
+      const v=s.speed*Math.cos(s.pitch);
+      Object.assign(s,{crashed:true,ground:false,throttle:0,timeDown:0,vx:v*Math.sin(s.heading),vz:v*Math.cos(s.heading),rollRate:1.5,pitchRate:-.9});
+    }
+    Object.assign(s,{inWater:true,waterImpact:{x:s.x,z:s.z,at:s.elapsed,energy},vx:s.vx*.48,vz:s.vz*.48,vy:Math.min(-.25,s.vy*.45-energy*.045),ground:false});
+  }
+  function moveSolid(s,key,delta){
+    const start=s[key],n=Math.max(1,Math.ceil(Math.abs(delta)/.12));
+    for(let i=1;i<=n;i++){
+      s[key]=start+delta*i/n;
+      if(outsideHit(s)){s[key]=start+delta*(i-1)/n;return true}
+    }
+    return false;
+  }
+  function waterTumble(s,dt){
+    const floor=clearance(s.model),depth=depthAt(s.x,s.z);
+    if(depth<=0){s.inWater=false;return tumble(s,dt)}
+    // Exponential drag and a damped buoyancy spring: immersion is limited by
+    // the river bed, not the old flat land plane. Foam airframes resurface.
+    const target=Math.max(floor-depth,-.055*models[s.model].span);
+    s.vy+=(16*(target-s.y)-7*s.vy)*dt;
+    s.y=Math.max(floor-depth,s.y+s.vy*dt);
+    if(s.y===floor-depth&&s.vy<0)s.vy=0;
+    const drag=Math.exp(-5.4*dt);
+    s.vx*=drag;s.vz*=drag;
+    if(moveSolid(s,'x',s.vx*dt))s.vx=0;
+    if(moveSolid(s,'z',s.vz*dt))s.vz=0;
+    s.y=Math.max(s.y,floor-depthAt(s.x,s.z));
+    s.speed=Math.hypot(s.vx,s.vz);
+    s.bank+=(.17-s.bank)*(1-Math.exp(-4.5*dt));s.pitch*=Math.exp(-4.5*dt);
+    s.rollRate*=drag;s.pitchRate*=drag;s.timeDown+=dt;
+    if(s.timeDown>2&&s.speed<.07&&Math.abs(target-s.y)<.045&&Math.abs(s.vy)<.08){Object.assign(s,{finished:true,speed:0,vy:0,ground:false})}
+    return s;
+  }
   function tumble(s,dt){
+    if(s.inWater)return waterTumble(s,dt);
     const floor=clearance(s.model);
     const airborne=s.y>floor;
     s.timeDown+=dt;
     s.vy-=12*dt;
-    s.y+=s.vy*dt;
+    let roof=false;
+    if(outdoors(s.place)){
+      // A flying collision is rolled back to the last clear sweep sample.
+      // Resolve an already embedded spawn upward, then keep the wreck outside.
+      if(outsideHit(s))for(let i=0;i<2000&&outsideHit(s);i++)s.y+=.12;
+      roof=moveSolid(s,'y',s.vy*dt)&&s.vy<0;
+      if(roof){if(s.vy<-.9)s.floorHit=-s.vy;s.vy=s.vy< -1?-s.vy*.26:0}
+      if(waterContact(s)){enterWater(s);return s}
+    }else s.y+=s.vy*dt;
     if(s.y<=floor){
       if(airborne&&s.vy<-.9)s.floorHit=-s.vy;
       s.y=floor;
       s.vy=s.vy< -1?-s.vy*.28:0;
     }
-    const slide=s.y===floor;
+    const slide=s.y===floor||roof;
     const damping=Math.exp(-(slide?4:.65)*dt);
     s.vx*=damping;s.vz*=damping;
-    s.x+=s.vx*dt;s.z+=s.vz*dt;
+    if(outdoors(s.place)){
+      if(moveSolid(s,'x',s.vx*dt))s.vx*=-.2;
+      if(moveSolid(s,'z',s.vz*dt))s.vz*=-.2;
+      if(waterContact(s)){enterWater(s);return s}
+    }else{s.x+=s.vx*dt;s.z+=s.vz*dt}
     s.speed=Math.hypot(s.vx,s.vz);
     s.bank+=s.rollRate*dt;s.pitch+=s.pitchRate*dt;
     if(s.place==='small'||s.place==='hall')confineRoom(s);
@@ -326,7 +392,7 @@
       const sink=(m.sink??.45)-trim+4*Math.max(0,1-lift)+3*(1-upright);
       follow('vy',s.speed*Math.sin(s.pitch)*Math.min(1,lift)-sink,3);
       s.y+=s.vy*dt;
-      if(s.y<=clearance(s.model)&&s.vy<=0){
+      if(!waterContact(s)&&s.y<=clearance(s.model)&&s.vy<=0){
         s.floorHit=-s.vy;
         s.y=clearance(s.model);
         if(s.vy < -2.6||Math.abs(s.bank)>.45||s.pitch<-.3||s.pitch>.48)impact(s,false);
@@ -335,12 +401,15 @@
     }
     // Sample fast passes so slim trunks and edge lights cannot be skipped.
     if(!s.crashed&&outdoors(s.place)){
-      const x=s.x,y=s.y,z=s.z,n=Math.ceil(Math.hypot(x-x0,y-y0,z-z0)/.25);
-      for(let i=1;i<n;i++){
+      const x=s.x,y=s.y,z=s.z,n=Math.max(1,Math.ceil(Math.hypot(x-x0,y-y0,z-z0)/.12));
+      for(let i=1;i<=n;i++){
         s.x=x0+(x-x0)*i/n;s.y=y0+(y-y0)*i/n;s.z=z0+(z-z0)*i/n;
-        if(outsideHit(s)){impact(s,true);return s}
+        if(outsideHit(s)){
+          s.x=x0+(x-x0)*(i-1)/n;s.y=y0+(y-y0)*(i-1)/n;s.z=z0+(z-z0)*(i-1)/n;
+          impact(s,true);return s
+        }
+        if(waterContact(s)){enterWater(s);return s}
       }
-      s.x=x;s.y=y;s.z=z;
     }
     if(!s.crashed&&(collision(s)||Math.hypot(s.x,s.z)>1500||s.y>350))impact(s,true);
     return s;
