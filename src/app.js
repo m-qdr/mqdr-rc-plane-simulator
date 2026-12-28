@@ -56,7 +56,7 @@ function loadSettings(){
   }
   select.value=Array.from(select.options).some(o=>o.value===data[id])?data[id]:select.options[0].value;
  }
- aux.forEach((a,i)=>{a.value=data.aux?.[i]||'';if(!a.value||i&&a.value===aux[0].value)a.value=''});
+ aux.forEach((a,i)=>{a.value=Array.isArray(data.aux)&&typeof data.aux[i]==='string'?data.aux[i]:'';if(!a.value||i&&a.value===aux[0].value)a.value=''});
  const axes=G.defaults();
  for(const name of Object.keys(axes)){
   const a=data.axes?.[name];
